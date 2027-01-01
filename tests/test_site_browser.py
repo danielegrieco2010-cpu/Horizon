@@ -85,11 +85,11 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         page.wait_for_selector(".drop", state="attached")
         assert page.locator(".drop").count() == 3
         assert page.inner_text(".bottom h1") == "River-2 story it"
-        assert page.locator(".editions button").all_inner_texts() == ["8 am\n3 notizie", "8 pm\nin arrivo"]
+        assert page.locator(".editions > *").all_inner_texts() == ["8 am\n3 notizie", "8 pm\nin arrivo"]
         assert page.locator(".lang button").all_inner_texts() == ["IT", "EN"]
         page.click(".lang [data-lang=en]")
         assert page.get_attribute(".lang [data-lang=en]", "aria-pressed") == "true"
-        assert page.locator(".editions button").all_inner_texts() == ["8 am\n3 stories", "8 pm\ncoming"]
+        assert page.locator(".editions > *").all_inner_texts() == ["8 am\n3 stories", "8 pm\ncoming"]
         assert page.inner_text(".bottom h1") == "River-2 story en"
         assert "3 stories" in page.inner_text(".why")
 
@@ -98,10 +98,11 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         page.locator(".drop").nth(1).focus()
         page.keyboard.press("Enter")
         assert page.inner_text(".bottom h1") == "River-1 story en"
-        page.click(".bottom h1 a")
-        page.wait_for_selector("details[open]")
-        assert "summary-en-08.html#item-" in page.url
-        assert "River-1 story en" in page.inner_text("details[open]")
+        page.click(".bottom h1 a")  # the title opens that story alone
+        page.wait_for_selector(".story")
+        assert "summary-en-08.html#solo-item-" in page.url
+        assert page.locator(".story").count() == 1 and page.inner_text(".story h1") == "River-1 story en"
+        assert "Some context" in page.inner_text("main") and page.locator("main .repo-day-line").count() == 0
 
         # most important first and open, the others closed; no tags, no scores
         page.evaluate("localStorage.setItem('horizon-lang', 'it')")
@@ -146,7 +147,7 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         page.wait_for_selector(".story")
         page.goto(base)  # the home page and its shapes are there too
         page.wait_for_function("[...document.querySelectorAll('.editions img')].every(i => i.complete && i.naturalWidth)")
-        assert page.locator(".editions button").count() == 2
+        assert page.locator(".editions > *").count() == 2
         page.goto(edition)
         context.set_offline(False)
 
@@ -207,12 +208,12 @@ def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
             (page.clock.install if running else page.clock.set_fixed_time)(
                 **{"time": f"2027-01-01T{clock}:00+01:00"})
             page.goto(base)
-            page.wait_for_selector(".editions button")
+            page.wait_for_selector(".editions > *")
             return page
 
         def buttons(page):
-            return [(button.inner_text(), button.get_attribute("aria-pressed"), button.is_enabled())
-                    for button in page.locator(".editions button").all()]
+            return [(button.inner_text(), button.get_attribute("aria-current"), button.is_enabled())
+                    for button in page.locator(".editions > *").all()]
 
         # no edition today: yesterday's story, and two hours after its time the morning one "did not come out"
         publish(YESTERDAY)
@@ -224,7 +225,7 @@ def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
         publish(YESTERDAY, NOON)
         page = open_at("13:00")
         assert "di mezzogiorno" in page.inner_text(".why")
-        assert page.locator(".editions button").count() == 2 and "12 pm" not in page.inner_text("#home")
+        assert page.locator(".editions > *").count() == 2 and "12 pm" not in page.inner_text("#home")
         page.click("text=Giorni passati")
         page.wait_for_selector("#home .back")  # the view changes a moment later
         assert "Mezzogiorno, 3 notizie" in page.inner_text("#home")
@@ -243,22 +244,24 @@ def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
         assert buttons(page)[0] == ("8 am\nin arrivo", None, False)
         publish(YESTERDAY, MORNING)
         page.clock.fast_forward("05:00")
-        page.wait_for_selector('[data-slot="08"][aria-pressed="true"]')
+        page.wait_for_selector('[data-slot="08"][aria-current]')
         assert buttons(page)[0] == ("8 am\n3 notizie", "true", True)
         assert "di stamattina" in page.inner_text(".why")
 
-        # both out: the evening is on screen; the morning button brings its story back, also from the keyboard
+        # both out: each half of the row opens all the stories of its edition
         publish(YESTERDAY, MORNING, NOON, EVENING)
         page = open_at("20:30")
-        assert buttons(page) == [("8 am\n3 notizie", "false", True), ("8 pm\n3 notizie", "true", True)]
+        assert buttons(page) == [("8 am\n3 notizie", None, True), ("8 pm\n3 notizie", "true", True)]
+        for slot, act in [("08", lambda: page.tap('[data-slot="08"] .shape')), ("20", lambda: page.tap('[data-slot="20"] small'))]:
+            act()
+            page.wait_for_selector(".story")
+            assert page.url.endswith(f"summary-it-{slot}.html") and page.locator(".story").count() == 3
+            page.click("text=Indietro")
+            page.wait_for_selector(".editions > *")
         page.locator('[data-slot="08"]').focus()
         page.keyboard.press("Enter")
-        assert "di stamattina" in page.inner_text(".why")
-        assert page.get_attribute(".bottom h1 a", "href").endswith("summary-it-08.html")
-        assert buttons(page)[0][1] == "true" and buttons(page)[1][1] == "false"
-        assert page.evaluate("document.activeElement.dataset.slot") == "08"
-        page.tap('[data-slot="20"]')
-        assert "di stasera" in page.inner_text(".why")
+        page.wait_for_url("**/summary-it-08.html")
+        page.goto(base)
         page.click("text=Giorni passati")
         page.wait_for_selector("#home .back")  # the view changes a moment later
         assert "Mezzogiorno, 3 notizie" in page.inner_text("#home") and "Mattina, 3 notizie" in page.inner_text("#home")
