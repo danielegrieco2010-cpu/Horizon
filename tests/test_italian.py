@@ -6,9 +6,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from src.ai.enricher import ContentEnricher
+from src.extractors.registry import ExtractorRegistry
 from src.ai.localization import get_labels
 from src.ai.summarizer import DailySummarizer
 from src.models import ContentArtifact, ContentBlock, HackerNewsConfig
@@ -146,3 +148,33 @@ def test_source_times_follow_the_configured_zone_and_missing_sources_are_named(t
     report = FetchReport([SourceFetchOutcome("RSS Feeds", "partial_failure", failures={"CNBC": "x", "Blog/entry:2": "y"}),
                           SourceFetchOutcome("Telegram", "failure"), SourceFetchOutcome("Hacker News", "partial_failure", failures={"story:1": "z"})])
     assert report.unreached == ["CNBC", "Telegram"]
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1:11434/api/tags", "http://localhost/", "http://[::1]/", "http://10.0.0.1/",
+    "http://169.254.169.254/latest/meta-data/",  # file: links are rejected earlier, with the story
+    "http://93.184.216.34/redirects-inside",  # a public page that answers with a redirect to this machine
+])
+def test_hacker_news_article_reading_never_reaches_internal_addresses(url):
+    """A submitted link is untrusted: the extractor must refuse it, on every redirect hop too."""
+    requested = []
+
+    def answer(request):
+        requested.append(request.url.host)
+        return httpx.Response(302, headers={"location": "http://127.0.0.1:11434/api/tags"})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as client:
+            scraper = HackerNewsScraper(HackerNewsConfig(content_extractor="trafilatura"), client, ExtractorRegistry({}))
+            story = {"type": "story", "id": 1, "score": 500, "time": 2_000_000_000, "title": "T", "url": url}
+
+            async def fetch_story(story_id):
+                return story
+
+            scraper._fetch_story = fetch_story
+            return await scraper._fetch_story_item(1, datetime(2020, 1, 1, tzinfo=timezone.utc))
+
+    (item,) = asyncio.run(run())
+
+    assert item.content is None
+    assert set(requested) <= {"93.184.216.34"}
