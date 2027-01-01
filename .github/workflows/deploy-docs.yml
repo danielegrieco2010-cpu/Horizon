@@ -32,7 +32,7 @@ jobs:
           EDIZIONI: ${{ vars.EDIZIONI }}
         run: |
           mkdir -p docs/_data
-          echo "count: ${EDIZIONI:-3}" > docs/_data/editions.yml
+          echo "count: ${EDIZIONI:-2}" > docs/_data/editions.yml
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4

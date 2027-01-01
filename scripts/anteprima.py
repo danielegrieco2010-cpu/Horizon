@@ -23,7 +23,7 @@ ROOT = Path(__file__).parents[1]
 DOCS = ROOT / "docs"
 
 
-def build(out: Path, posts: list[dict]) -> None:
+def build(out: Path, posts: list[dict], editions: int = 2) -> None:
     """Write the site with these posts (newest first) into ``out``, served as /Horizon/."""
     env = liquid.Environment()
     env.filters["relative_url"] = lambda *args: "/Horizon" + str(args[-1])
@@ -31,7 +31,8 @@ def build(out: Path, posts: list[dict]) -> None:
     head = (DOCS / "_includes/head-custom.html").read_text(encoding="utf-8")
     layout = (DOCS / "_layouts/default.html").read_text(encoding="utf-8")
     layout = layout.replace("{% seo %}", "<title>Horizon</title>").replace("{% include head-custom.html %}", head)
-    site = {"posts": posts, "lang": "it", "github": {"build_revision": "1"}}
+    site = {"posts": posts, "lang": "it", "github": {"build_revision": "1"},
+            "data": {"editions": {"count": editions}}}
     shutil.copytree(DOCS / "assets", out / "assets", dirs_exist_ok=True)
     shutil.copy(DOCS / "sw.js", out)
     shutil.copy(DOCS / "manifest.webmanifest", out)

@@ -4,21 +4,21 @@
   var TEXT = {
     it: {
       locale: 'it-IT', skip: 'Vai al contenuto', docs: 'Documentazione', credit: 'Basato su', back: 'Indietro',
-      name: { '08': 'Mattina', '12': 'Mezzogiorno', '20': 'Sera' }, edition: 'Edizione',
-      when: { '08': 'di stamattina', '12': 'di mezzogiorno', '20': 'di stasera' }, today: 'di oggi', yesterday: 'di ieri',
+      name: { '08': 'Mattina', '12': 'Mezzogiorno', '20': 'Sera' },
+      when: { '08': 'di stamattina', '12': 'di mezzogiorno', '20': 'di stasera' }, yesterday: 'di ieri',
       // "del 28", but "del 1º", "dell'8", "dell'11"
       on: function (day, month) { return (day === 1 ? 'del 1º ' : day === 8 || day === 11 ? 'dell\'' + day + ' ' : 'del ' + day + ' ') + month; },
       lead: function (n, when) { return n === 1 ? 'L\'unica notizia ' + when : 'La più importante delle ' + n + ' ' + when; },
       other: function (rank, n, when) { return 'La numero ' + rank + ' per importanza, su ' + n + ' ' + when; },
-      news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; },
+      news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; }, soon: 'in arrivo', missed: 'non uscita', editions: 'Edizioni di oggi',
       past: 'Giorni passati', nothingPast: 'Non ci sono ancora edizioni precedenti.', empty: 'Ancora nessuna edizione',
       open: 'Leggi la fonte', missing: 'Fonti non raggiunte: ', only: 'Questa edizione è disponibile solo in italiano.',
-      language: 'Lingua: italiano. Switch to English'
+      language: 'Lingua'
     },
     en: {
       locale: 'en-GB', skip: 'Skip to content', docs: 'Documentation', credit: 'Based on', back: 'Back',
-      name: { '08': 'Morning', '12': 'Midday', '20': 'Evening' }, edition: 'Edition',
-      when: { '08': 'this morning\'s ', '12': 'today\'s midday ', '20': 'tonight\'s ' }, today: 'today\'s ', yesterday: 'yesterday\'s ',
+      name: { '08': 'Morning', '12': 'Midday', '20': 'Evening' },
+      when: { '08': 'this morning\'s ', '12': 'today\'s midday ', '20': 'tonight\'s ' }, yesterday: 'yesterday\'s ',
       on: function (day, month) { return { after: ' of ' + day + ' ' + month }; },
       lead: function (n, when) {
         var before = typeof when === 'string' ? when : 'the ', after = when.after || '';
@@ -28,12 +28,16 @@
       other: function (rank, n, when) {
         return 'No. ' + rank + ' by importance of ' + (typeof when === 'string' ? when : 'the ') + n + ' stories' + (when.after || '');
       },
-      news: function (n) { return n === 1 ? '1 story' : n + ' stories'; },
+      news: function (n) { return n === 1 ? '1 story' : n + ' stories'; }, soon: 'coming', missed: 'not out', editions: 'Today\'s editions',
       past: 'Earlier days', nothingPast: 'There are no earlier editions yet.', empty: 'No editions yet',
       open: 'Read the source', missing: 'Sources not reached: ', only: 'This edition is only available in Italian.',
-      language: 'Language: English. Passa all\'italiano'
+      language: 'Language'
     }
   };
+  // the two editions of the day, each with its button
+  var SLOTS = ['08', '20'], CLOCK = { '08': '8 am', '20': '8 pm' }, SHAPE = { '08': 'alba', '20': 'luna' };
+  // The old 12:00 edition, and those from before there were several a day, are "midday".
+  function slotOf(hour) { return SLOTS.indexOf(hour) < 0 ? '12' : hour; }
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var SITES = { hackernews: 'Hacker News', github: 'GitHub' }; // here the name on the source line is a person's
 
@@ -68,8 +72,11 @@
   function formatDay(day, t, options) {
     return new Intl.DateTimeFormat(t.locale, Object.assign({ timeZone: 'UTC' }, options)).format(new Date(day + 'T12:00:00Z'));
   }
-  function italianToday() {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  function italianNow() {
+    var parts = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+    return { day: parts.year + '-' + parts.month + '-' + parts.day, hour: Number(parts.hour) };
   }
 
   function setLanguage(lang) {
@@ -106,7 +113,7 @@
   }
 
   // ---------------------------------------------------------------- home
-  var root, posts, ink = null, drawn = '';
+  var root, posts, ink = null, drawn = '', chosen = ''; // chosen: "day hour" of a tapped button
 
   // let the text reach the screen before the drawing is prepared
   function afterPaint(work) { requestAnimationFrame(function () { setTimeout(work, 0); }); }
@@ -127,31 +134,105 @@
   }
 
   function renderHome() {
-    var lang = savedLang(), t = TEXT[lang], today = italianToday(), past = location.hash === '#giorni';
+    var lang = savedLang(), t = TEXT[lang], now = italianNow(), today = now.day, past = location.hash === '#giorni';
     var days = byDay(lang), order = Object.keys(days).sort().reverse();
-    var newest = order[0], hour = newest && Object.keys(days[newest]).sort().pop();
+    var newest = order[0], hours = newest ? Object.keys(days[newest]).sort() : [];
+    // an edition without a button opens the home only when it is all there is
+    var buttoned = hours.filter(function (h) { return SLOTS.indexOf(h) >= 0; });
+    var first = (buttoned.length ? buttoned : hours).pop();
+    var hour = hours.filter(function (h) { return newest + ' ' + h === chosen; })[0] || first;
     var latest = newest && days[newest][hour];
     var signature = [lang, today, past, latest && latest.url, root.clientWidth].join(' ');
-    if (signature === drawn) return;
+    if (signature === drawn) { // same story: only the buttons may have changed, with the hour
+      var line = root.querySelector('.editions');
+      if (line) showEditions(line, t, now, days[today] || {}, latest);
+      return;
+    }
     drawn = signature;
 
     setLanguage(lang);
     dropInk();
     root.textContent = '';
     document.body.classList.toggle('past', past);
-    if (past) renderPast(t, today, days, order, latest);
-    else renderLatest(lang, t, today, newest, hour, latest);
+    // the edition without a button stays listed even when it is the one on the home page
+    if (past) renderPast(t, today, days, order, SLOTS.indexOf(hour) < 0 ? null : latest);
+    else renderLatest(lang, t, now, newest, hour, latest, days[today] || {});
     window.scrollTo(0, 0);
   }
 
-  function renderLatest(lang, t, today, newest, hour, latest) {
+  // Slots seen empty today, remembered across the reload of a resumed app: true when one has just arrived.
+  function arrived(id, out) {
+    try {
+      if (!out) { sessionStorage.setItem(id, '1'); return false; }
+      var was = sessionStorage.getItem(id);
+      sessionStorage.removeItem(id);
+      return !!was;
+    } catch (e) { return false; } // private mode
+  }
+
+  // Today's editions: a shape each, filled with ink once it is out, black for the one on screen.
+  function showEditions(line, t, now, todays, shown) {
+    var built = root.dataset.editions === '1' ? ['08'] : SLOTS; // the EDIZIONI setting
+    var list = SLOTS.filter(function (slot) { return todays[slot] || built.indexOf(slot) >= 0; }).map(function (slot) {
+      var post = todays[slot];
+      return {
+        slot: slot, post: post, state: !post ? 'in-arrivo' : post === shown ? 'aperta' : 'uscita',
+        // two hours past its time, an edition that is not there did not come out
+        said: post ? t.news(post.news) : now.hour < Number(slot) + 2 ? t.soon : t.missed
+      };
+    });
+    var key = list.map(function (item) { return item.state + item.said; }).join();
+    if (line.dataset.drawn === key) return;
+    line.dataset.drawn = key;
+    var focused = line.contains(document.activeElement) && document.activeElement.dataset.slot;
+    line.textContent = '';
+    list.forEach(function (item) {
+      var button = el('button', { type: 'button', 'data-slot': item.slot });
+      var shape = el('span', { class: 'shape' }), words = el('span', {});
+      function image(state, name) {
+        shape.appendChild(el('img', { class: name, src: 'assets/edizioni/' + SHAPE[item.slot] + '-' + state + '.webp', alt: '', width: 112, height: 112 }));
+      }
+      if (arrived('horizon-empty ' + now.day + ' ' + item.slot, item.post)) {
+        button.className = 'fill';
+        image('in-arrivo', 'outline');
+      }
+      image(item.state, 'now');
+      words.appendChild(el('b', {}, CLOCK[item.slot]));
+      words.appendChild(document.createTextNode(' ')); // heard as two words, not one
+      words.appendChild(el('small', {}, item.said));
+      button.appendChild(shape);
+      button.appendChild(words);
+      if (item.post) {
+        button.setAttribute('aria-pressed', item.state === 'aperta');
+        button.onclick = function () {
+          chosen = now.day + ' ' + item.slot;
+          renderHome();
+          root.querySelector('[data-slot="' + item.slot + '"]').focus();
+        };
+      } else {
+        button.disabled = true;
+      }
+      line.appendChild(button);
+    });
+    if (focused) line.querySelector('[data-slot="' + focused + '"]').focus();
+  }
+
+  function renderLatest(lang, t, now, newest, hour, latest, todays) {
+    var today = now.day;
     var canvas = el('canvas', { class: 'ink', 'aria-hidden': 'true' });
     var top = el('header', { class: 'top' });
     top.appendChild(el('p', {}, 'Horizon, ' + formatDay(today, t, { day: 'numeric', month: 'long' })));
-    var other = lang === 'it' ? 'en' : 'it';
-    var button = el('button', { type: 'button', class: 'lang', 'data-lang': other, 'aria-label': t.language }, lang.toUpperCase());
-    button.onclick = function () { saveLang(other); renderHome(); root.querySelector('.lang').focus(); };
-    top.appendChild(button);
+    var languages = el('div', { class: 'lang', role: 'group', 'aria-label': t.language });
+    ['it', 'en'].forEach(function (code) {
+      var button = el('button', { type: 'button', lang: code, 'data-lang': code, 'aria-label': code === 'it' ? 'Italiano' : 'English', 'aria-pressed': code === lang }, code.toUpperCase());
+      button.onclick = function () {
+        saveLang(code);
+        renderHome();
+        root.querySelector('.lang [data-lang="' + code + '"]').focus();
+      };
+      languages.appendChild(button);
+    });
+    top.appendChild(languages);
 
     var picks = el('div', { class: 'picks' });
     var bottom = el('div', { class: 'bottom' });
@@ -163,11 +244,14 @@
     var n = items.length;
     if (n) bottom.appendChild(why);
     else title.textContent = t.empty;
+    var line = el('div', { class: 'editions', role: 'group', 'aria-label': t.editions });
+    bottom.appendChild(line);
+    showEditions(line, t, now, todays, latest);
     bottom.appendChild(el('a', { class: 'quiet', href: '#giorni' }, t.past));
     if (!n) return;
 
     var yesterday = new Date(Date.parse(today + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
-    var when = newest === today ? t.when[hour] || t.today : newest === yesterday ? t.yesterday
+    var when = newest === today ? t.when[slotOf(hour)] : newest === yesterday ? t.yesterday
       : t.on(Number(newest.slice(8)), formatDay(newest, t, { month: 'long' }));
     var text = new DOMParser();
     function plain(html) { return text.parseFromString(html, 'text/html').body.textContent; }
@@ -236,7 +320,7 @@
       section.appendChild(el('h2', {}, name.charAt(0).toUpperCase() + name.slice(1)));
       hours.forEach(function (hour) {
         var post = days[day][hour];
-        section.appendChild(el('a', { href: post.url }, (t.name[hour] || t.edition) + ', ' + t.news(post.news)));
+        section.appendChild(el('a', { href: post.url }, t.name[slotOf(hour)] + ', ' + t.news(post.news)));
       });
       root.appendChild(section);
     });
@@ -350,6 +434,16 @@
     }
   }
 
+  // Editions arrive while the app stays open: look for them again.
+  function look() {
+    if (document.hidden) return;
+    renderHome(); // the hour alone changes a label
+    fetch(location.pathname, { cache: 'no-cache' }).then(function (response) { return response.ok ? response.text() : ''; }).then(function (html) {
+      var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('editions');
+      if (fresh) { posts = JSON.parse(fresh.textContent); renderHome(); }
+    }).catch(function () { /* offline: what is on screen stays */ });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     root = document.getElementById('home');
     var data = document.getElementById('editions');
@@ -358,6 +452,8 @@
       renderHome();
       window.addEventListener('hashchange', renderHome);
       window.addEventListener('resize', renderHome); // only a new width redraws
+      setInterval(look, 300000);
+      document.addEventListener('visibilitychange', look);
       // Back from an edition, the language may have changed there.
       window.addEventListener('pageshow', function (event) { if (event.persisted) renderHome(); });
     } else if (document.body.classList.contains('edition')) {

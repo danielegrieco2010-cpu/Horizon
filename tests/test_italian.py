@@ -58,13 +58,12 @@ def test_each_edition_of_a_day_gets_its_own_post(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("cron, per_day, now, expected", [
-    ("7 5 * * *", "3", "07", "slot=08 back=0 done=false"),
-    ("37 10 * * *", "3", "11", "slot=12 back=0 done=false"),
-    ("7 9 * * *", "2", "09", "slot=12 back=0 done=true"),
+    ("7 5 * * *", "2", "07", "slot=08 back=0 done=false"),
     ("7 17 * * *", "2", "17", "slot=20 back=0 done=false"),
     ("37 18 * * *", "1", "19", "slot=20 back=0 done=true"),
-    ("7 5 * * *", "", "09", "slot=08 back=0 done=false"),  # unset variable: three editions
-    ("", "1", "13", "slot=12 back=0 done=false"),  # manual runs are never skipped
+    ("37 18 * * *", "", "19", "slot=20 back=0 done=false"),  # unset variable: two editions
+    ("", "1", "13", "slot=08 back=0 done=false"),  # manual runs are never skipped, and make the 8 or the 20
+    ("", "2", "15", "slot=20 back=0 done=false"),
     ("37 18 * * *", "2", "01", "slot=20 back=1 done=false"),  # started after midnight
 ])
 def test_edition_plan(cron, per_day, now, expected):

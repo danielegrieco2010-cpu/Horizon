@@ -28,14 +28,36 @@ h1, h2, h3 { font-weight: 800; line-height: 1.02; letter-spacing: -.02em; }
 /* ---------- home ---------- */
 .home main { padding: 0; }
 #home { position: relative; display: flex; flex-direction: column; padding: var(--head) 24px 30px; min-height: 100vh; min-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-.top { position: relative; display: flex; justify-content: space-between; align-items: center; color: var(--soft); font-size: 15px; pointer-events: none; }
-.lang { pointer-events: auto; min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--soft); font: inherit; text-align: right; cursor: pointer; }
-.gap { flex: 1; min-height: 190px; }
+.top { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 44px; color: var(--soft); font-size: 15px; pointer-events: none; }
+.lang { display: flex; pointer-events: auto; padding: 1.5px; border: 1.5px solid var(--ink); border-radius: 18px; background: var(--paper); }
+.lang button { position: relative; width: 42px; height: 30px; border: 0; border-radius: 15px; background: none; color: var(--soft); font: inherit; font-weight: 600; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lang button::after { content: ''; position: absolute; inset: -7px 0; } /* 44 px to the finger */
+.lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.gap { flex: 1; min-height: 60px; } /* a long title takes its room from the ink */
 .bottom { position: relative; }
 .bottom h1 { font-size: 34px; }
 .bottom h1 a { text-decoration: none; }
 .why { margin-top: 14px; color: var(--soft); font-size: 15px; }
-.bottom .quiet { margin-top: 12px; }
+/* two editions, half the width each; the shapes carry their own transparent margin */
+.editions { display: grid; grid-template-columns: 1fr 1fr; margin: -7px 0 -4px; }
+.editions button { display: flex; align-items: center; height: 112px; border: 0; background: none; color: var(--soft); font: inherit; line-height: 1.3; text-align: left; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.editions button:disabled { cursor: default; }
+.shape { position: relative; flex: none; width: 112px; height: 112px; margin: 0 -2px 0 -14px; }
+.shape img { position: absolute; left: 0; top: 0; width: 112px; height: 112px; }
+.shape .outline { opacity: 0; }
+.editions b { display: block; font-size: 18px; font-weight: 600; }
+.editions small { display: block; font-size: 13px; }
+.editions button:disabled b { font-weight: 500; }
+.editions [aria-pressed="true"] { color: var(--ink); }
+.editions [aria-pressed="true"] b { font-weight: 800; }
+/* an edition arriving while the app is open fills with ink; with reduced motion it just changes */
+@media (prefers-reduced-motion: no-preference) {
+  .fill .now { animation: ink-fill 1s ease-in-out; }
+  .fill .outline { animation: ink-leave 1s; }
+}
+@keyframes ink-fill { from { clip-path: circle(0 at 50% 55%); } to { clip-path: circle(40% at 50% 55%); } } /* 40% just covers both shapes */
+@keyframes ink-leave { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.bottom .quiet { margin-bottom: -9px; }
 .drop { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; border: 0; border-radius: 50%; background: none; pointer-events: none; }
 
 .past #home { display: block; }

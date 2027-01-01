@@ -2,16 +2,12 @@ name: Daily Horizon Summary
 
 on:
   schedule:
-    # Editions ready by 08:00, 12:00 and 20:00 Italian time: each starts about three hours
+    # Editions ready by 08:00 and 20:00 Italian time: each starts about three hours
     # earlier (CPU-only model, GitHub delays) and has one retry that stops at once if the
-    # edition is online. How many are built: repository variable EDIZIONI (1, 2 or 3).
+    # edition is online. How many are built: repository variable EDIZIONI (1 or 2).
     - cron: '7 5 * * *'
       timezone: Europe/Rome
     - cron: '37 6 * * *'
-      timezone: Europe/Rome
-    - cron: '7 9 * * *'
-      timezone: Europe/Rome
-    - cron: '37 10 * * *'
       timezone: Europe/Rome
     - cron: '7 17 * * *'
       timezone: Europe/Rome
@@ -114,7 +110,7 @@ jobs:
           EDIZIONI: ${{ vars.EDIZIONI }}
         run: |
           mkdir -p docs/_data
-          echo "count: ${EDIZIONI:-3}" > docs/_data/editions.yml
+          echo "count: ${EDIZIONI:-2}" > docs/_data/editions.yml
           echo "new=true" >> "$GITHUB_OUTPUT"
 
       - name: Hand the site to the publishing job

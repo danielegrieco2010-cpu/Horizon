@@ -26,7 +26,11 @@ from tests.test_summarizer import _make_item  # noqa: E402
 DOCS = Path(__file__).parents[1] / "docs"
 
 
-def _posts(tmp_path, monkeypatch):
+WRITTEN = [("2027-01-01", "08", "it", ["CNBC Finance"]), ("2027-01-01", "08", "en", []),
+           ("2026-12-31", "20", "it", [])]
+
+
+def _posts(tmp_path, monkeypatch, written=WRITTEN):
     """Posts written by the real publishing code: two languages on 1 January, Italian only the day before."""
     monkeypatch.chdir(tmp_path)
     items = [_make_item(i) for i in (1, 2, 3)]
@@ -35,8 +39,7 @@ def _posts(tmp_path, monkeypatch):
         item.metadata["feed_name"] = "Simon Willison"
     summarizer = DailySummarizer()
     posts = []
-    for day, hour, lang, missing in [("2027-01-01", "08", "it", ["CNBC Finance"]), ("2027-01-01", "08", "en", []),
-                                     ("2026-12-31", "20", "it", [])]:
+    for day, hour, lang, missing in written:
         for number, item in enumerate(items, 1):
             item.processing.artifacts[lang] = ContentArtifact(language=lang, title=f"River-{number} story {lang}", blocks=[
                 ContentBlock(id="summary", title="Summary", content="Body", primary=True),
@@ -76,12 +79,17 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
 
+        page.clock.set_fixed_time("2027-01-01T10:00:00+01:00")  # between the two editions of the day
         page.goto(base)
         # one drop per story, and the title of the most important one
         page.wait_for_selector(".drop", state="attached")
         assert page.locator(".drop").count() == 3
         assert page.inner_text(".bottom h1") == "River-2 story it"
-        page.click(".lang")
+        assert page.locator(".editions button").all_inner_texts() == ["8 am\n3 notizie", "8 pm\nin arrivo"]
+        assert page.locator(".lang button").all_inner_texts() == ["IT", "EN"]
+        page.click(".lang [data-lang=en]")
+        assert page.get_attribute(".lang [data-lang=en]", "aria-pressed") == "true"
+        assert page.locator(".editions button").all_inner_texts() == ["8 am\n3 stories", "8 pm\ncoming"]
         assert page.inner_text(".bottom h1") == "River-2 story en"
         assert "3 stories" in page.inner_text(".why")
 
@@ -136,6 +144,10 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         context.set_offline(True)
         page.reload()
         page.wait_for_selector(".story")
+        page.goto(base)  # the home page and its shapes are there too
+        page.wait_for_function("[...document.querySelectorAll('.editions img')].every(i => i.complete && i.naturalWidth)")
+        assert page.locator(".editions button").count() == 2
+        page.goto(edition)
         context.set_offline(False)
 
         page.reload()
@@ -146,6 +158,124 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         page.wait_for_selector(".story")
         assert time.time() - start < 9, "a weak network must fall back to the saved copy"
         slow.clear()
+
+        assert errors == []
+        browser.close()
+    server.shutdown()
+
+
+YESTERDAY = [("2026-12-31", "20", "it", [])]
+MORNING = [("2027-01-01", "08", "it", []), ("2027-01-01", "08", "en", [])]
+NOON = [("2027-01-01", "12", "it", [])]
+EVENING = [("2027-01-01", "20", "it", []), ("2027-01-01", "20", "en", [])]
+
+
+def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
+    out = tmp_path / "www" / "Horizon"
+    out.mkdir(parents=True)
+    every = _posts(tmp_path, monkeypatch, YESTERDAY + MORNING + NOON + EVENING)
+    written = dict(zip([(day, hour, lang) for day, hour, lang, _ in YESTERDAY + MORNING + NOON + EVENING], every))
+    published = [time.time()]
+
+    def publish(*groups, title=""):
+        keys = [(day, hour, lang) for group in groups for day, hour, lang, _ in group]
+        posts = sorted((written[key] for key in keys), key=lambda post: post["date"], reverse=True)
+        build(out, [post | {"content": post["content"].replace("story it", "story it" + title)} for post in posts])
+        published[0] += 2  # the test server compares whole seconds
+        os.utime(out / "index.html", (published[0], published[0]))
+
+    class Handler(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(out.parent)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}/Horizon/"
+
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL"))
+        errors = []
+
+        def open_at(clock, width=390, height=844, running=False, **options):
+            context = browser.new_context(viewport={"width": width, "height": height}, has_touch=True,
+                                          service_workers="block", **options)
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            (page.clock.install if running else page.clock.set_fixed_time)(
+                **{"time": f"2027-01-01T{clock}:00+01:00"})
+            page.goto(base)
+            page.wait_for_selector(".editions button")
+            return page
+
+        def buttons(page):
+            return [(button.inner_text(), button.get_attribute("aria-pressed"), button.is_enabled())
+                    for button in page.locator(".editions button").all()]
+
+        # no edition today: yesterday's story, and two hours after its time the morning one "did not come out"
+        publish(YESTERDAY)
+        page = open_at("10:30")
+        assert buttons(page) == [("8 am\nnon uscita", None, False), ("8 pm\nin arrivo", None, False)]
+        assert "di ieri" in page.inner_text(".why")
+
+        # the old midday edition has no button; alone, it still opens the home, and stays in the past days
+        publish(YESTERDAY, NOON)
+        page = open_at("13:00")
+        assert "di mezzogiorno" in page.inner_text(".why")
+        assert page.locator(".editions button").count() == 2 and "12 pm" not in page.inner_text("#home")
+        page.click("text=Giorni passati")
+        page.wait_for_selector("#home .back")  # the view changes a moment later
+        assert "Mezzogiorno, 3 notizie" in page.inner_text("#home")
+
+        # with the morning one out too, the home shows that and the midday one is only among the past days
+        publish(YESTERDAY, MORNING, NOON)
+        page = open_at("13:00")
+        assert "di stamattina" in page.inner_text(".why")
+        page.click("text=Giorni passati")
+        page.wait_for_selector("#home .back")
+        assert "Mezzogiorno, 3 notizie" in page.inner_text("#home") and "Mattina" not in page.inner_text("#home")
+
+        # the morning edition arrives while the app is open: its shape fills with ink
+        for motion, animation in [("no-preference", "ink-fill"), ("reduce", "none")]:
+            publish(YESTERDAY)
+            page = open_at("07:50", running=True, reduced_motion=motion)
+            assert buttons(page)[0] == ("8 am\nin arrivo", None, False)
+            publish(YESTERDAY, MORNING)
+            page.clock.fast_forward("05:00")
+            page.wait_for_selector('[data-slot="08"].fill')
+            assert buttons(page)[0] == ("8 am\n3 notizie", "true", True)
+            assert page.eval_on_selector('[data-slot="08"] .now', "img => getComputedStyle(img).animationName") == animation
+            assert "di stamattina" in page.inner_text(".why")
+
+        # both out: the evening is on screen; the morning button brings its story back, also from the keyboard
+        publish(YESTERDAY, MORNING, NOON, EVENING)
+        page = open_at("20:30")
+        assert buttons(page) == [("8 am\n3 notizie", "false", True), ("8 pm\n3 notizie", "true", True)]
+        page.locator('[data-slot="08"]').focus()
+        page.keyboard.press("Enter")
+        assert "di stamattina" in page.inner_text(".why")
+        assert page.get_attribute(".bottom h1 a", "href").endswith("summary-it-08.html")
+        assert buttons(page)[0][1] == "true" and buttons(page)[1][1] == "false"
+        assert page.evaluate("document.activeElement.dataset.slot") == "08"
+        page.tap('[data-slot="20"]')
+        assert "di stasera" in page.inner_text(".why")
+        page.click("text=Giorni passati")
+        page.wait_for_selector("#home .back")  # the view changes a moment later
+        assert "Mezzogiorno, 3 notizie" in page.inner_text("#home") and "Mattina, 3 notizie" in page.inner_text("#home")
+
+        # the evening one that never came
+        publish(YESTERDAY, MORNING)
+        assert buttons(open_at("22:00"))[1] == ("8 pm\nnon uscita", None, False)
+
+        # a title of five lines or more: title, buttons and past days are all on screen, the ink shrinks
+        publish(YESTERDAY, MORNING, title=" con un titolo davvero molto lungo che va su molte righe, fino a cinque")
+        for width, height in [(390, 844), (360, 640)]:
+            page = open_at("10:00", width, height)
+            title = page.locator(".bottom h1").bounding_box()
+            assert title["height"] > 4.5 * 34
+            assert title["y"] >= page.locator(".top").bounding_box()["y"] + 44
+            last = page.locator("text=Giorni passati").bounding_box()
+            assert last["y"] + last["height"] <= height
+            assert page.evaluate("document.documentElement.scrollWidth") == width
 
         assert errors == []
         browser.close()
