@@ -16,8 +16,12 @@ runs:
       env:
         MODEL: ${{ inputs.model }}
       run: |
-        curl -fsSL https://ollama.com/install.sh | sh
-        sudo systemctl stop ollama || true
+        # Pinned release, checked against the checksum GitHub publishes for it.
+        archive="$RUNNER_TEMP/ollama.tar.zst"
+        curl -fsSL -o "$archive" https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst
+        echo "af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d  $archive" | sha256sum -c -
+        sudo tar --zstd -xf "$archive" -C /usr/local
+        rm "$archive"
         OLLAMA_MODELS="$HOME/ollama-models" OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 \
           OLLAMA_KEEP_ALIVE=60m nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
         timeout 60 bash -c 'until curl -sf http://127.0.0.1:11434/api/version; do sleep 2; done'

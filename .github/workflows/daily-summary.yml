@@ -24,12 +24,15 @@ jobs:
     runs-on: ubuntu-latest  # standard runner: free on public repositories
     timeout-minutes: 350
     permissions:
-      contents: write  # publish to gh-pages
-      actions: write   # re-enable this schedule (see the last step)
+      contents: read
+    outputs:
+      new: ${{ steps.site.outputs.new }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Is today's edition already online?
         id: today
@@ -67,12 +70,34 @@ jobs:
           cp data/config.github.json data/config.json
           uv run horizon --hours 24 || { sleep 300; uv run horizon --hours 24; }
 
-      - name: Prepare monthly language indexes
-        if: steps.today.outputs.done != 'true'
-        run: bash scripts/pages-language-index.sh --include-published
+      - name: Prepare the site
+        id: site
+        if: steps.today.outputs.done != 'true' && hashFiles('docs/_posts/*.md') != ''
+        run: |
+          bash scripts/pages-language-index.sh --include-published
+          echo "new=true" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the site to the publishing job
+        if: steps.site.outputs.new == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: docs
+          retention-days: 1
+
+  publish:
+    needs: daily-summary
+    if: needs.daily-summary.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # publish to gh-pages
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: site
+          path: docs
 
       - name: Deploy to GitHub Pages
-        if: steps.today.outputs.done != 'true' && hashFiles('docs/_posts/*.md') != ''
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ github.token }}
@@ -82,9 +107,13 @@ jobs:
           publish_branch: gh-pages
           enable_jekyll: true
 
-      - name: Keep the schedule enabled
-        # GitHub disables schedules after 60 days without repository activity.
-        if: always()
-        env:
+  keepalive:
+    # GitHub disables schedules after 60 days without repository activity.
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/daily-summary.yml/enable"
