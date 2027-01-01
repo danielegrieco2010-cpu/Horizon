@@ -1,35 +1,26 @@
 <!DOCTYPE html>
-<!-- Dark "particles" design: home, one page per edition, plain pages for the documentation. -->
+<!-- "Ink" design: home, one page per edition, plain pages for the documentation. -->
 <html lang="{{ page.lang | default: site.lang }}">
   <head>
     <meta charset="UTF-8">
 {% seo %}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#000000">
-    <meta name="color-scheme" content="dark">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="theme-color" content="#e2e6e7">
+    <meta name="color-scheme" content="light">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     {% include head-custom.html %}
   </head>
   {% if page.url == "/" %}{% assign kind = "home" %}{% elsif page.lang and page.date %}{% assign kind = "edition" %}{% else %}{% assign kind = "doc" %}{% endif %}
   <body class="{{ kind }}"{% if kind == "edition" %} data-day="{{ page.date | date: '%F' }}" data-hour="{{ page.date | date: '%H' }}"{% if page.missing %} data-missing="{{ page.missing | escape }}"{% endif %}{% endif %}>
     <a id="skip-to-content" href="#content" data-i18n="skip">Vai al contenuto</a>
 
-    {% if kind != "doc" %}
-    <div class="lang" role="group" aria-label="Lingua / Language">
-      <button type="button" data-lang="it" lang="it" aria-label="Italiano">IT</button>
-      <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
-    </div>
-    {% endif %}
-
     {% if kind == "edition" %}
-    <header class="hero">
-      <canvas id="cloud" aria-hidden="true"></canvas>
-      <a class="hud back" href="{{ '/' | relative_url }}">‹ Horizon</a>
-      <h1 id="edition-name">{{ page.title }}</h1>
-      <p id="edition-date">{{ page.date | date: "%d/%m/%Y" }}</p>
+    <header class="masthead">
+      <canvas class="ink" aria-hidden="true"></canvas>
+      <a class="quiet back" href="{{ '/' | relative_url }}" data-i18n="back">Indietro</a>
     </header>
     {% elsif kind == "doc" %}
-    <header class="bar"><a class="back" href="{{ '/' | relative_url }}">‹ Horizon</a></header>
+    <header class="bar"><a class="quiet back" href="{{ '/' | relative_url }}">‹ Horizon</a></header>
     {% endif %}
 
     <main id="content">
