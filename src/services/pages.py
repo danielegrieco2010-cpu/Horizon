@@ -53,7 +53,7 @@ def save_pages_post(summary: str, date: str, lang: str) -> Path:
         "---\n"
         "layout: default\n"
         f'title: "{_TITLES.get(lang, "Horizon Summary")}: {date} ({lang.upper()})"\n'
-        + (f'date: {date} {edition}:00:00\nedition: "ore {edition}:00"\n' if edition else f"date: {date}\n") +
+        + (f'date: {date} {edition}:00:00\nedition: "{"ore " if lang == "it" else ""}{edition}:00"\n' if edition else f"date: {date}\n") +
         f'lang: "{lang}"\n'  # The quotes stop YAML from reading Norwegian "no" as false.
         "---\n\n"
     )

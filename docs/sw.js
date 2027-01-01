@@ -1,6 +1,6 @@
 // Network first: online always shows the latest edition; offline shows what was already opened.
-const CACHE = 'horizon-v1';
-const SHELL = ['./', 'assets/css/style.css', 'assets/css/horizon.css', 'assets/js/horizon.js',
+const CACHE = 'horizon-v2';
+const SHELL = ['./', 'assets/css/horizon.css', 'assets/js/horizon.js',
   'assets/js/pwa.js', 'manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -28,8 +28,8 @@ async function respond(request) {
     if (cached) return cached;
     if (request.mode !== 'navigate') throw error;
     return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
-      '<title>Non in linea</title><body style="font-family:sans-serif;padding:2rem"><h1>Non sei in linea</h1>' +
-      '<p>Questa pagina non è ancora stata aperta.</p><p><a href="' + self.registration.scope + '">Torna alla home</a></p>',
+      '<title>Non in linea</title><body style="font-family:sans-serif;padding:2rem;background:#000;color:#eeebf6"><h1>Non sei in linea</h1>' +
+      '<p>Questa pagina non è ancora stata aperta.<br><span lang="en">You are offline and have not opened this page yet.</span></p><p><a style="color:#b9a4ff" href="' + self.registration.scope + '">Horizon</a></p>',
     { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 }

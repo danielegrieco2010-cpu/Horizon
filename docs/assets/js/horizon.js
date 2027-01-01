@@ -1,142 +1,240 @@
 (function () {
   'use strict';
 
-  /** Replace ⭐️ N/10 with a colored badge in h2, h3, and li elements */
-  function processScoreBadges() {
-    var scoreRe = /⭐️\s*(\d+(?:\.\d+)?)\/10/;
-    var targets = document.querySelectorAll('.main-content h2, .main-content h3, .main-content li');
-    targets.forEach(function (el) {
-      var m = el.innerHTML.match(scoreRe);
-      if (!m) return;
-      var score = parseFloat(m[1]);
-      var tier;
-      if (score >= 9) tier = 'high';
-      else if (score >= 7) tier = 'good';
-      else if (score >= 5) tier = 'mid';
-      else tier = 'low';
-      el.innerHTML = el.innerHTML.replace(
-        scoreRe,
-        '<span class="score-badge" data-tier="' + tier + '">' + m[1] + '</span>'
-      );
-    });
-  }
-
-  /** Older archived digests predate the paragraph classes emitted by kramdown. */
-  function styleLegacyDigest() {
-    var main = document.querySelector('.main-content');
-    if (!main || main.querySelector('.source-line, .tag-line') || !main.querySelector('.score-badge')) return;
-
-    main.querySelectorAll('p').forEach(function (p) {
-      var code = p.querySelector('strong:first-child + code');
-      if (code && code.textContent.startsWith('#')) {
-        p.classList.add('tag-line');
-      } else if (/^[a-z][\w-]* · .+ · /i.test(p.textContent.trim())) {
-        p.classList.add('source-line');
-      }
-    });
-  }
-
-  /** Home sections already list the available languages. Only digests need an index. */
-  function setupLanguageSwitcher() {
-    var sections = document.querySelectorAll('.lang-section');
-    if (sections.length) {
-      var languages = Array.from(sections, function (section) {
-        return { code: section.lang, name: section.dataset.name, switcher: section.dataset.switcher };
-      });
-      var saved = null;
-      try { saved = localStorage.getItem('horizon-lang'); } catch (e) { /* noop */ }
-      buildLanguageSwitcher(languages, saved, sections);
-      return;
+  var TEXT = {
+    it: {
+      locale: 'it-IT', skip: 'Vai al contenuto', docs: 'Documentazione', credit: 'Basato su',
+      name: { '08': 'Mattina', '12': 'Mezzogiorno', '20': 'Sera' },
+      ready: { '08': 'L\'edizione del mattino è pronta', '12': 'L\'edizione di mezzogiorno è pronta', '20': 'L\'edizione della sera è pronta' },
+      last: 'Ultima edizione', news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; },
+      read: function (n) { return n + ' notizie lette'; }, soon: 'in arrivo', yesterday: 'Ieri',
+      editions: 'Edizioni di oggi', past: 'Giorni passati', empty: 'Ancora nessuna edizione',
+      open: 'Apri la fonte', score: 'voto', only: 'Questa edizione è disponibile solo in italiano.'
+    },
+    en: {
+      locale: 'en-GB', skip: 'Skip to content', docs: 'Documentation', credit: 'Based on',
+      name: { '08': 'Morning', '12': 'Midday', '20': 'Evening' },
+      ready: { '08': 'The morning edition is ready', '12': 'The midday edition is ready', '20': 'The evening edition is ready' },
+      last: 'Latest edition', news: function (n) { return n === 1 ? '1 story' : n + ' stories'; },
+      read: function (n) { return n + ' stories read'; }, soon: 'coming', yesterday: 'Yesterday',
+      editions: 'Today\'s editions', past: 'Earlier days', empty: 'No editions yet',
+      open: 'Open source', score: 'score', only: 'This edition is only available in Italian.'
     }
+  };
+  var SLOTS = ['08', '12', '20'];
 
-    var pageLang = document.querySelector('meta[name="horizon-page-lang"]');
-    var indexMeta = document.querySelector('meta[name="horizon-lang-index"]');
-    if (!indexMeta || !pageLang) return;
+  function savedLang() {
+    try { return localStorage.getItem('horizon-lang') === 'en' ? 'en' : 'it'; } catch (e) { return 'it'; }
+  }
+  function saveLang(code) {
+    try { localStorage.setItem('horizon-lang', code); } catch (e) { /* private mode */ }
+  }
 
-    fetch(indexMeta.getAttribute('content'))
-      .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (index) {
-        if (!index) return;
-        var day = pageLang.dataset.day;
-        var versions = new Map();
-        index.posts.forEach(function (row) {
-          if (row[0] === day) versions.set(row[1], row[2]);
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Editions published before there were several a day carry no hour.
+  function slotOf(hour) { return SLOTS.indexOf(hour) < 0 ? '12' : hour; }
+
+  function formatDay(day, t, options) {
+    var s = new Intl.DateTimeFormat(t.locale, Object.assign({ timeZone: 'UTC' }, options)).format(new Date(day + 'T12:00:00Z'));
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function italianNow() {
+    var parts = {};
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+    return { day: parts.year + '-' + parts.month + '-' + parts.day, hour: Number(parts.hour) };
+  }
+
+  // ---------------------------------------------------------------- particle clouds (drawn once, no animation)
+  function cloud(canvas, count, cx, cy, radius, hues, twist, seed) {
+    if (!canvas) return;
+    var w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(window.devicePixelRatio || 1, 3);
+    var x = canvas.getContext('2d');
+    if (!x || !w || !h) return;
+    canvas.width = w * ratio; canvas.height = h * ratio; x.scale(ratio, ratio);
+    function rnd() { return (seed = (seed * 16807) % 2147483647) / 2147483647; }
+    function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd()); }
+    var R = radius * Math.min(document.documentElement.clientWidth, 480) / 390, i; // sized by the screen, not the canvas
+    x.globalCompositeOperation = 'lighter';
+    for (i = 0; i < count; i++) {
+      var u = rnd(), a = rnd() * 6.283, ring = Math.sqrt(rnd());
+      var rad = ring * R * (1 + 0.28 * Math.sin(3 * a + twist) + 0.14 * Math.sin(7 * a)) + gauss() * R * 0.07;
+      var turn = a + (1 - ring) * twist * 1.9;
+      var px = cx * w + Math.cos(turn) * rad * 1.25, py = cy * h + Math.sin(turn) * rad * 0.72 + Math.sin(turn * 2) * R * 0.16;
+      var hue = hues[Math.floor(u * hues.length)], alpha = 0.16 + 0.55 * rnd() * (ring > 0.55 ? 1 : 0.6);
+      x.fillStyle = 'hsla(' + (hue + gauss() * 8) + ',92%,' + (58 + rnd() * 30) + '%,' + alpha + ')';
+      var size = rnd() < 0.004 ? 2.6 : 0.9;
+      x.fillRect(px, py, size, size);
+    }
+    for (i = 0; i < 170; i++) { x.fillStyle = 'rgba(255,255,255,' + rnd() * 0.5 + ')'; x.fillRect(rnd() * w, rnd() * h, 0.8, 0.8); }
+    var glow = x.createRadialGradient(cx * w, cy * h, 0, cx * w, cy * h, R * 1.3);
+    glow.addColorStop(0, 'hsla(' + hues[0] + ',90%,60%,.16)'); glow.addColorStop(1, 'transparent');
+    x.fillStyle = glow; x.fillRect(0, 0, w, h);
+  }
+
+  // ---------------------------------------------------------------- shared chrome
+  function setChrome(lang, onPick) {
+    var t = TEXT[lang];
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-i18n]').forEach(function (node) { node.textContent = t[node.dataset.i18n]; });
+    document.querySelectorAll('.lang button').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
+      button.onclick = function () { saveLang(button.dataset.lang); onPick(button.dataset.lang); };
+    });
+  }
+
+  // ---------------------------------------------------------------- home
+  function renderHome(root, posts) {
+    var lang = savedLang(), t = TEXT[lang], now = italianNow();
+    setChrome(lang, function () { renderHome(root, posts); });
+    root.textContent = '';
+
+    // days[day][slot] = the post in the chosen language, or the other one when that is all there is
+    var days = {};
+    posts.forEach(function (post) {
+      var day = days[post.day] || (days[post.day] = {}), slot = slotOf(post.hour);
+      // newest first: a later post of the same slot only wins on language
+      if (!day[slot] || (day[slot].lang !== lang && post.lang === lang)) day[slot] = post;
+    });
+    var order = Object.keys(days).sort().reverse();
+
+    var canvas = el('canvas', { id: 'cloud', 'aria-hidden': 'true' });
+    var head = el('header', { class: 'hero' });
+    head.appendChild(canvas);
+    head.appendChild(el('span', { class: 'hud' }, formatDay(now.day, t, { weekday: 'long', day: 'numeric', month: 'long' })));
+    head.appendChild(el('h1', {}, 'Horizon'));
+    root.appendChild(head);
+
+    if (!order.length) {
+      head.appendChild(el('p', {}, t.empty));
+    } else {
+      var newest = order[0], today = days[newest];
+      var latest = SLOTS.filter(function (slot) { return today[slot]; }).pop();
+      head.appendChild(el('p', {}, newest === now.day ? t.ready[latest]
+        : t.last + ': ' + formatDay(newest, t, { day: 'numeric', month: 'long' }) + ', ' + t.name[latest].toLowerCase()));
+      var total = (today[latest].quote.match(/\d+/) || [])[0];
+      if (total) head.appendChild(el('p', { class: 'small' }, t.read(total)));
+
+      var orbs = el('nav', { class: 'orbs', 'aria-label': t.editions });
+      SLOTS.forEach(function (slot) {
+        var post = today[slot];
+        var coming = !post && newest === now.day && now.hour < Number(slot);
+        var orb = post ? el('a', { href: post.url, class: 'orb' + (slot === latest ? ' on' : '') }) : el('span', { class: 'orb off' });
+        orb.appendChild(el('b', {}, String(Number(slot))));
+        orb.appendChild(el('small', {}, post ? t.news(post.news) : coming ? t.soon : '—'));
+        orbs.appendChild(orb);
+      });
+      root.appendChild(orbs);
+
+      if (order.length > 1) {
+        var list = el('section', { class: 'days' });
+        list.appendChild(el('h2', {}, t.past));
+        var yesterday = new Date(Date.parse(now.day + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+        order.slice(1, 21).forEach(function (day) {
+          var slots = SLOTS.filter(function (slot) { return days[day][slot]; });
+          var row = el('div', {});
+          var name = day === yesterday ? t.yesterday : formatDay(day, t, { weekday: 'long', day: 'numeric', month: 'short' });
+          row.appendChild(el('a', { class: 'day', href: days[day][slots[slots.length - 1]].url }, name));
+          var dots = el('span', {});
+          slots.forEach(function (slot) {
+            dots.appendChild(el('a', { class: 'dot s' + slot, href: days[day][slot].url, 'aria-label': name + ', ' + t.name[slot] }));
+          });
+          row.appendChild(dots);
+          list.appendChild(row);
         });
-        var choices = index.languages.filter(function (lang) { return versions.has(lang.code); });
-        choices.forEach(function (lang) { lang.url = versions.get(lang.code); });
-        buildLanguageSwitcher(choices, pageLang.content, sections);
-      })
-      .catch(function () { /* leave the page as it is */ });
-  }
-
-  function showSection(sections, code) {
-    sections.forEach(function (section) {
-      section.classList.toggle('hidden', section.id !== 'lang-' + code);
-    });
-  }
-
-  function buildLanguageSwitcher(choices, current, sections) {
-    if (choices.length < 2) return;
-    if (!choices.some(function (choice) { return choice.code === current; })) current = choices[0].code;
-    if (sections.length) showSection(sections, current);
-
-    function find(code) {
-      return choices.filter(function (choice) { return choice.code === code; })[0];
-    }
-
-    var box = document.createElement('label');
-    box.className = 'lang-toggle';
-    box.innerHTML =
-      '<svg class="lang-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
-        '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>' +
-        '<path d="M12 3c2.4 2.5 3.7 5.5 3.7 9s-1.3 6.5-3.7 9c-2.4-2.5-3.7-5.5-3.7-9s1.3-6.5 3.7-9z"/>' +
-      '</svg>';
-
-    var select = document.createElement('select');
-    select.className = 'lang-select';
-    choices.forEach(function (choice) {
-      var option = document.createElement('option');
-      option.value = choice.code;
-      option.textContent = choice.name; // each language in its own script
-      select.appendChild(option);
-    });
-    box.appendChild(select);
-    box.insertAdjacentHTML('beforeend',
-      '<svg class="lang-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M6 9l6 6 6-6"/></svg>');
-    document.body.insertBefore(box, document.body.firstChild);
-
-    function apply(code) {
-      var choice = find(code) || choices[0];
-      select.value = choice.code;
-      select.setAttribute('lang', choice.code);
-      select.setAttribute('aria-label', choice.switcher || 'Language');
-    }
-
-    select.addEventListener('change', function () {
-      var choice = find(select.value);
-      if (!choice) return;
-      try { localStorage.setItem('horizon-lang', choice.code); } catch (e) { /* noop */ }
-      apply(choice.code);
-      if (sections.length) {
-        showSection(sections, choice.code);
-      } else if (choice.url && choice.url !== window.location.pathname) {
-        window.location.href = choice.url;
+        root.appendChild(list);
       }
+    }
+    cloud(canvas, 24000, 0.5, 0.42, 128, [262, 278, 215, 315], 2.4, 7);
+  }
+
+  // ---------------------------------------------------------------- one edition
+  function buildArticles(main, t) {
+    var headings = Array.prototype.slice.call(main.querySelectorAll(':scope > h3'));
+    if (!headings.length) return; // an edition without news stays as it was written
+    var palettes = [[12, 340, 30], [190, 215, 262], [45, 55, 30], [280, 300, 262]];
+    var articles = headings.map(function (h3) {
+      var article = el('article', {});
+      var before = h3.previousElementSibling;
+      var anchor = before && before.querySelector('a[id^="item-"]');
+      if (anchor) article.id = anchor.id;
+      var nodes = [];
+      for (var node = h3; node && node.tagName !== 'HR' && node.tagName !== 'H2'; node = node.nextElementSibling) {
+        if (node.querySelector('a[id^="item-"]')) break;
+        nodes.push(node);
+      }
+      main.insertBefore(article, h3);
+      article.appendChild(el('canvas', { 'aria-hidden': 'true' }));
+      nodes.forEach(function (n) { article.appendChild(n); });
+
+      var link = h3.querySelector('a[href]');
+      var score = (h3.textContent.match(/([\d.]+)\/10/) || [])[1];
+      if (link) h3.replaceChildren(link);
+
+      var source = article.querySelector('.source-line');
+      if (source) {
+        var discussion = source.querySelector('a');
+        var parts = source.textContent.split(' · ');
+        if (discussion) parts.pop();
+        var meta = el('p', { class: 'meta' });
+        parts.slice(1).forEach(function (part) { meta.appendChild(el('span', {}, part)); });
+        if (score) meta.appendChild(el('span', {}, t.score + ' ' + score));
+        if (discussion) meta.appendChild(discussion);
+        source.remove();
+        h3.after(meta);
+      }
+      article.querySelectorAll('p > strong:first-child').forEach(function (strong) {
+        if (strong.textContent.charAt(0) !== '「') return;
+        strong.textContent = strong.textContent.replace(/[「」]/g, '');
+        strong.parentNode.classList.add('background');
+      });
+      if (link) article.appendChild(el('a', { class: 'open', href: link.href }, t.open));
+      return article;
     });
 
-    apply(current);
-    if (!sections.length) {
-      // A cached digest can still show the language selected just before navigation.
-      window.addEventListener('pageshow', function (event) {
-        if (event.persisted) apply(current);
-      });
-    }
+    // Drop the counter and the table of contents; keep section names only if there are several.
+    var sections = main.querySelectorAll(':scope > h2').length;
+    Array.prototype.slice.call(main.children).forEach(function (node) {
+      if (node.tagName !== 'ARTICLE' && !(node.tagName === 'H2' && sections > 1)) node.remove();
+    });
+    articles.forEach(function (article, i) {
+      cloud(article.querySelector('canvas'), 1500, 0.4, 0.5, 24, palettes[i % palettes.length], 2.2, 31 + i * 22);
+    });
+    var target = location.hash && document.getElementById(location.hash.slice(1));
+    if (target) target.scrollIntoView();
+  }
+
+  function renderEdition() {
+    var lang = document.documentElement.lang === 'en' ? 'en' : 'it', t = TEXT[lang];
+    var main = document.getElementById('content'), data = document.body.dataset, slot = slotOf(data.hour);
+    setChrome(lang, function (picked) {
+      var twin = document.querySelector('link[rel="alternate"][hreflang="' + picked + '"]');
+      if (picked === lang) return;
+      if (twin) { location.replace(twin.getAttribute('href')); return; }
+      if (!main.querySelector('.only')) main.prepend(el('p', { class: 'only', role: 'status' }, TEXT[picked].only));
+    });
+    document.getElementById('edition-name').textContent = t.name[slot];
+    document.getElementById('edition-date').textContent = formatDay(data.day, t, { weekday: 'long', day: 'numeric', month: 'long' });
+    buildArticles(main, t);
+    cloud(document.getElementById('cloud'), 9000, 0.5, 0.36, 96, [262, 278, 215], 1.8, 7);
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    processScoreBadges();
-    styleLegacyDigest();
-    setupLanguageSwitcher();
+    var home = document.getElementById('home');
+    var data = document.getElementById('editions');
+    if (home && data) {
+      var posts = JSON.parse(data.textContent);
+      renderHome(home, posts);
+      // Back from an edition, the language may have changed there.
+      window.addEventListener('pageshow', function (event) { if (event.persisted) renderHome(home, posts); });
+    } else if (document.body.classList.contains('edition')) {
+      renderEdition();
+    }
   });
 })();

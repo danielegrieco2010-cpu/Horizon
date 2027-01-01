@@ -37,6 +37,8 @@ def test_each_edition_of_a_day_gets_its_own_post(tmp_path, monkeypatch):
         post = save_pages_post("x", "2027-01-01", "it")
         assert post.name == f"2027-01-01-summary-it-{hour}.md"
         assert f'date: 2027-01-01 {hour}:00:00\nedition: "ore {hour}:00"\n' in post.read_text(encoding="utf-8")
+        english = save_pages_post("x", "2027-01-01", "en").read_text(encoding="utf-8")
+        assert f'edition: "{hour}:00"\n' in english
 
 
 @pytest.mark.parametrize("cron, per_day, now, expected", [
