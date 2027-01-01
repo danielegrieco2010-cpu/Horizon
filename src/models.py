@@ -474,6 +474,7 @@ class TelegramChannelConfig(BaseModel):
     fetch_limit: int = Field(default=20, gt=0)
     category: Optional[str] = None
     profile: ProfileRoute = None
+    content_extractor: Optional[str] = None
 
 
 class TelegramConfig(BaseModel):

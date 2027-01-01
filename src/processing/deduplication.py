@@ -137,6 +137,7 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
 
 _PUBLISHED_HEADING = re.compile(r"^#{2,3} \[.*\]\((https?://[^)\s]+)\) \u2b50", re.MULTILINE)
 _PUBLISHED_REPO = re.compile(r'^<a id="repo-of-day"></a>.*? · \[.*\]\((https?://[^)\s]+)\)', re.MULTILINE)
+_PUBLISHED_POST = re.compile(r"^<!-- post: (https://\S+) -->$", re.MULTILINE)
 
 
 def drop_published(items: list[ContentItem], directory: Path, current: str, editions: int = 60) -> list[ContentItem]:
@@ -146,9 +147,13 @@ def drop_published(items: list[ContentItem], directory: Path, current: str, edit
         deduplication_url_key(html.unescape(url))
         for post in posts
         for text in [post.read_text(encoding="utf-8")]
-        for url in _PUBLISHED_HEADING.findall(text) + _PUBLISHED_REPO.findall(text)
+        for url in _PUBLISHED_HEADING.findall(text) + _PUBLISHED_REPO.findall(text) + _PUBLISHED_POST.findall(text)
     }
-    return [item for item in items if deduplication_url_key(encode_digest_url(str(item.url))) not in seen]
+    def published(url: str) -> bool:
+        return deduplication_url_key(encode_digest_url(url)) in seen
+
+    return [item for item in items
+            if not published(str(item.url)) and not published(item.metadata.get("msg_url") or str(item.url))]
 
 
 def format_topic_items(items: list[ContentItem]) -> str:

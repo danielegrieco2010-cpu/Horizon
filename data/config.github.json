@@ -152,6 +152,7 @@
         {
           "channel": "zaihuapd",
           "enabled": true,
+          "content_extractor": "trafilatura",
           "fetch_limit": 20,
           "profile": [
             "tech-news",

@@ -372,7 +372,8 @@ class DailySummarizer:
         if meta.get("subreddit"):
             source_parts.append(_markdown_text(f"r/{meta['subreddit']}", language))
         # Isolate names individually so the separators keep their position in RTL text.
-        name = meta.get("feed_name") or item.author or "unknown"
+        # A Telegram post is credited to the site it links, not to the channel.
+        name = meta.get("feed_name") or meta.get("site_name") or item.author or "unknown"
         names = github_stargazers(item)
         if len(names) <= 1 or meta.get("event_type") != "WatchEvent" or name not in names:
             source_parts.append(_markdown_text(name, language))
@@ -402,6 +403,9 @@ class DailySummarizer:
         if primary_content.strip():
             lines.extend(["", primary_content])
         lines.extend(["", style_line("source", source_line) if style_line else source_line])
+        # Hidden on the page; lets later editions recognise the post whatever its link.
+        if (msg_url := meta.get("msg_url")) and msg_url != raw_url:
+            lines.extend(["", f"<!-- post: {msg_url} -->"])
 
         if artifact:
             for block in artifact.blocks:

@@ -50,7 +50,8 @@ def test_parse_message_ignores_reply_preview_text() -> None:
     assert item.content is not None
     assert "preview 模型发布" not in item.content
     assert "正式发布 Hy3 模型" in item.content
-    assert str(item.url) == item.metadata["msg_url"] == "https://telegram.me/zaihuapd/42385"
+    assert item.metadata["msg_url"] == "https://telegram.me/zaihuapd/42385"
+    assert str(item.url) == "https://huggingface.co/tencent/Hunyuan-Hy3"
     assert item.metadata["external_url"] == "https://huggingface.co/tencent/Hunyuan-Hy3"
 
 
@@ -210,7 +211,8 @@ def test_canonical_link_uses_hosts_instead_of_telegram_text():
         <a href="https://example.org/footer">Footer</a>
       </div></div>''', "html.parser").div
     item = scraper._parse_message(message, cfg, datetime(2029, 1, 1, tzinfo=timezone.utc))
-    assert str(item.url) == "https://telegram.me/example/1"
+    assert item.metadata["msg_url"] == "https://telegram.me/example/1"
+    assert str(item.url) == "https://example.org/t.me-analysis"
     assert item.metadata["external_url"] == "https://example.org/t.me-analysis"
 
 

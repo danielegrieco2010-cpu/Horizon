@@ -164,7 +164,7 @@ class SourceCollector:
                 case SourceType.REDDIT:
                     yield "Reddit", RedditScraper(source, client)
                 case SourceType.TELEGRAM:
-                    yield "Telegram", TelegramScraper(source, client)
+                    yield "Telegram", TelegramScraper(source, client, ExtractorRegistry(self.config.extractors))
                 case SourceType.TWITTER:
                     if source.mode == "playwright":
                         yield "Twitter", TwitterPlaywrightScraper(source)

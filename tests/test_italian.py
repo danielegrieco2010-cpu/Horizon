@@ -36,7 +36,7 @@ def test_headlines_of_recent_editions_are_not_repeated(tmp_path):
     (tmp_path / "2027-01-01-summary-it.md").write_text(old, encoding="utf-8")
     (tmp_path / "2027-01-02-summary-it.md").write_text("### [Today](https://example.com/today) ⭐️ 8/10\n", encoding="utf-8")
     urls = ["https://example.com/a?x=1&y=2", "https://example.com/today", "https://example.com/ref"]
-    items = [SimpleNamespace(url=url) for url in urls]
+    items = [SimpleNamespace(url=url, metadata={}) for url in urls]
 
     kept = drop_published(items, tmp_path, current="2027-01-02-summary-it.md")
 

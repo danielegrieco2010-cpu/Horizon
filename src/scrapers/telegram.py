@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+import re
+from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import List, Optional
@@ -12,6 +14,7 @@ from pydantic import HttpUrl, ValidationError
 
 from .. import __version__
 from ..common.datetime import ensure_utc, parse_timestamp
+from ..extractors import ExtractorRegistry
 from ..models import ContentItem, SourceType, TelegramChannelConfig, TelegramConfig
 from .base import BaseScraper, FetchResult
 from .social import post_title
@@ -24,15 +27,22 @@ TELEGRAM_WEB_BASES = (
     "https://t.me/s",
 )
 TELEGRAM_LINK_BASE = "https://telegram.me"
+TELEGRAM_HOSTS = ("t.me", "telegram.me", "telegram.dog", "telegram.org")
+SOCIAL_HOSTS = ("x.com", "twitter.com", "weibo.com", "m.weibo.cn", "weibo.cn")
+AD_MARKERS = re.compile(r"广告|赞助|优惠码|邀请码|返利|sponsor|advertis", re.IGNORECASE)
+# shortcut: a shorter extraction is taken for an error or login page; lower it if real short
+# announcements get skipped.
+MIN_ARTICLE_CHARS = 500
 USER_AGENT = f"Mozilla/5.0 (compatible; Horizon/{__version__}; +https://github.com/thysrael/horizon)"
 
 
 class TelegramScraper(BaseScraper):
     """Scraper for Telegram public channels via web preview."""
 
-    def __init__(self, config: TelegramConfig, http_client: httpx.AsyncClient):
+    def __init__(self, config: TelegramConfig, http_client: httpx.AsyncClient, extractors: Optional[ExtractorRegistry] = None):
         super().__init__(config.model_dump(), http_client)
         self.telegram_config = config
+        self._extractors = extractors
 
     async def fetch(self, since: datetime) -> FetchResult:
         result = FetchResult()
@@ -77,8 +87,13 @@ class TelegramScraper(BaseScraper):
                 break
             seen_posts.update(msg["data-post"] for msg in messages)
             remaining -= len(messages)
-            items = (self._parse_message(msg, cfg, since) for msg in messages)
-            yield [item for item in items if item]
+            # A link that several posts carry is the channel's footer, not a story's source.
+            counts = Counter(url for msg in soup.select("div.tgme_widget_message[data-post]")
+                             for url in set(self._source_links(msg)))
+            repeated = {url for url, count in counts.items() if count > 1}
+            items = [item for msg in messages if (item := self._parse_message(msg, cfg, since, repeated))]
+            await self._read_articles(items, cfg)
+            yield items
 
             # A page holds about 20 posts, oldest first, and links to the page before it.
             older = soup.select_one("a.tme_messages_more[data-before]")
@@ -122,8 +137,39 @@ class TelegramScraper(BaseScraper):
         time_el = msg_el.select_one("time[datetime]")
         return parse_timestamp(time_el["datetime"]) if time_el else None
 
+    @staticmethod
+    def _source_links(msg_el) -> List[str]:
+        """External links of the post text, in order, without Telegram links and ads."""
+        links = []
+        for a in msg_el.select("div.tgme_widget_message_text.js-message_text a[href]"):
+            try:
+                link = HttpUrl(a["href"])
+            except ValidationError:
+                continue
+            if any(link.host == host or link.host.endswith("." + host) for host in TELEGRAM_HOSTS):
+                continue
+            label = a.get_text()
+            for node in a.previous_siblings:  # what stands before the link on its line
+                if node.name == "br" or "\n" in node.get_text():
+                    break
+                label = node.get_text() + label
+            if not AD_MARKERS.search(label):
+                links.append(str(link))
+        return links
+
+    async def _read_articles(self, items: List[ContentItem], cfg: TelegramChannelConfig) -> None:
+        """Write from the original article; the post text stays if it cannot be read."""
+        extractor = self._extractors and self._extractors.get(cfg.content_extractor or "")
+        if not extractor:
+            return
+        linked = [item for item in items if item.metadata["external_url"]]
+        articles = await asyncio.gather(*(extractor.extract(str(item.url), self.client) for item in linked))
+        for item, article in zip(linked, articles):
+            if article and len(article) >= MIN_ARTICLE_CHARS:
+                item.content = article
+
     def _parse_message(
-        self, msg_el, cfg: TelegramChannelConfig, since: datetime
+        self, msg_el, cfg: TelegramChannelConfig, since: datetime, repeated: frozenset[str] | set[str] = frozenset()
     ) -> Optional[ContentItem]:
         channel = cfg.channel
         # Extract message ID
@@ -154,23 +200,18 @@ class TelegramScraper(BaseScraper):
         first_para = text.partition("\n\n")[0].replace("\n", " ")
         title = post_title(first_para, cjk_only=True)
 
-        # Different posts can share the same external link in a footer.
         msg_url = f"{TELEGRAM_LINK_BASE}/{channel}/{msg_id}"
-        external_url = None
-        for a in text_el.find_all("a", href=True):
-            try:
-                link = HttpUrl(a["href"])
-            except ValidationError:
-                continue
-            if link.host not in {"t.me", "telegram.me", "telegram.dog"}:
-                external_url = str(link)
-                break
+        links = [url for url in self._source_links(msg_el) if url not in repeated]
+        # The article or announcement first: a social message or a bare home page only if alone.
+        external_url = min(links, default=None, key=lambda url: (
+            HttpUrl(url).host.removeprefix("www.") in SOCIAL_HOSTS, HttpUrl(url).path == "/"))
+        site_name = HttpUrl(external_url).host.removeprefix("www.") if external_url else "via Telegram"
 
         return ContentItem(
             id=self._generate_id("telegram", channel, msg_id),
             source_type=SourceType.TELEGRAM,
             title=title,
-            url=msg_url,
+            url=external_url or msg_url,
             content=text,
             author=channel,
             published_at=published_at,
@@ -178,6 +219,7 @@ class TelegramScraper(BaseScraper):
             metadata={
                 "msg_url": msg_url,
                 "external_url": external_url,
+                "site_name": site_name,
                 "channel": channel,
                 "category": cfg.category,
             },
