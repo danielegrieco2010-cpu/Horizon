@@ -1,8 +1,8 @@
 // Network first: online always shows the latest edition; offline shows what was already opened.
-const CACHE = 'horizon-v4';
+const CACHE = 'horizon-v5';
 const SHELL = ['./', 'assets/css/horizon.css', 'assets/js/ink.js', 'assets/js/horizon.js', 'assets/js/pwa.js',
   'assets/fonts/schibsted-latin.woff2', 'assets/fonts/schibsted-latin-ext.woff2', 'manifest.webmanifest',
-  ...['alba', 'luna'].flatMap((shape) => ['aperta', 'uscita', 'in-arrivo'].map((state) => `assets/edizioni/${shape}-${state}.webp`))];
+  'assets/edizioni/alba.webp', 'assets/edizioni/luna.webp'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

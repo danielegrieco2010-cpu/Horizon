@@ -196,12 +196,12 @@ def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
         browser = playwright.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL"))
         errors = []
 
-        def open_at(clock, width=390, height=844, running=False, motion="reduce"):
+        def open_at(clock, width=390, height=844, running=False):
             # one page at a time and still ink: pages left animating starve a machine without a graphics card
             for context in browser.contexts:
                 context.close()
             context = browser.new_context(viewport={"width": width, "height": height}, has_touch=True,
-                                          service_workers="block", reduced_motion=motion)
+                                          service_workers="block", reduced_motion="reduce")
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
             (page.clock.install if running else page.clock.set_fixed_time)(
@@ -237,17 +237,15 @@ def test_edition_buttons_in_a_browser(tmp_path, monkeypatch):
         page.wait_for_selector("#home .back")
         assert "Mezzogiorno, 3 notizie" in page.inner_text("#home") and "Mattina" not in page.inner_text("#home")
 
-        # the morning edition arrives while the app is open: its shape fills with ink
-        for motion, animation in [("no-preference", "ink-fill"), ("reduce", "none")]:
-            publish(YESTERDAY)
-            page = open_at("07:50", running=True, motion=motion)
-            assert buttons(page)[0] == ("8 am\nin arrivo", None, False)
-            publish(YESTERDAY, MORNING)
-            page.clock.fast_forward("05:00")
-            page.wait_for_selector('[data-slot="08"].fill')
-            assert buttons(page)[0] == ("8 am\n3 notizie", "true", True)
-            assert page.eval_on_selector('[data-slot="08"] .now', "img => getComputedStyle(img).animationName") == animation
-            assert "di stamattina" in page.inner_text(".why")
+        # the morning edition arrives while the app is open
+        publish(YESTERDAY)
+        page = open_at("07:50", running=True)
+        assert buttons(page)[0] == ("8 am\nin arrivo", None, False)
+        publish(YESTERDAY, MORNING)
+        page.clock.fast_forward("05:00")
+        page.wait_for_selector('[data-slot="08"][aria-pressed="true"]')
+        assert buttons(page)[0] == ("8 am\n3 notizie", "true", True)
+        assert "di stamattina" in page.inner_text(".why")
 
         # both out: the evening is on screen; the morning button brings its story back, also from the keyboard
         publish(YESTERDAY, MORNING, NOON, EVENING)

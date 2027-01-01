@@ -160,28 +160,18 @@
     window.scrollTo(0, 0);
   }
 
-  // Slots seen empty today, remembered across the reload of a resumed app: true when one has just arrived.
-  function arrived(id, out) {
-    try {
-      if (!out) { sessionStorage.setItem(id, '1'); return false; }
-      var was = sessionStorage.getItem(id);
-      sessionStorage.removeItem(id);
-      return !!was;
-    } catch (e) { return false; } // private mode
-  }
-
-  // Today's editions: a shape each, filled with ink once it is out, black for the one on screen.
+  // Today's editions: a black shape each; the words tell which is out and which is on screen.
   function showEditions(line, t, now, todays, shown) {
     var built = root.dataset.editions === '1' ? ['08'] : SLOTS; // the EDIZIONI setting
     var list = SLOTS.filter(function (slot) { return todays[slot] || built.indexOf(slot) >= 0; }).map(function (slot) {
       var post = todays[slot];
       return {
-        slot: slot, post: post, state: !post ? 'in-arrivo' : post === shown ? 'aperta' : 'uscita',
+        slot: slot, post: post, open: !!post && post === shown,
         // two hours past its time, an edition that is not there did not come out
         said: post ? t.news(post.news) : now.hour < Number(slot) + 2 ? t.soon : t.missed
       };
     });
-    var key = list.map(function (item) { return item.state + item.said; }).join();
+    var key = list.map(function (item) { return item.open + item.said; }).join();
     if (line.dataset.drawn === key) return;
     line.dataset.drawn = key;
     var focused = line.contains(document.activeElement) && document.activeElement.dataset.slot;
@@ -189,21 +179,14 @@
     list.forEach(function (item) {
       var button = el('button', { type: 'button', 'data-slot': item.slot });
       var shape = el('span', { class: 'shape' }), words = el('span', {});
-      function image(state, name) {
-        shape.appendChild(el('img', { class: name, src: 'assets/edizioni/' + SHAPE[item.slot] + '-' + state + '.webp', alt: '', width: 112, height: 112 }));
-      }
-      if (arrived('horizon-empty ' + now.day + ' ' + item.slot, item.post)) {
-        button.className = 'fill';
-        image('in-arrivo', 'outline');
-      }
-      image(item.state, 'now');
+      shape.appendChild(el('img', { src: 'assets/edizioni/' + SHAPE[item.slot] + '.webp', alt: '', width: 112, height: 112 }));
       words.appendChild(el('b', {}, CLOCK[item.slot]));
       words.appendChild(document.createTextNode(' ')); // heard as two words, not one
       words.appendChild(el('small', {}, item.said));
       button.appendChild(shape);
       button.appendChild(words);
       if (item.post) {
-        button.setAttribute('aria-pressed', item.state === 'aperta');
+        button.setAttribute('aria-pressed', item.open);
         button.onclick = function () {
           chosen = now.day + ' ' + item.slot;
           renderHome();
