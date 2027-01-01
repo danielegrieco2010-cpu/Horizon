@@ -1,7 +1,7 @@
 // Network first: online always shows the latest edition; offline shows what was already opened.
-const CACHE = 'horizon-v2';
-const SHELL = ['./', 'assets/css/horizon.css', 'assets/js/horizon.js',
-  'assets/js/pwa.js', 'manifest.webmanifest'];
+const CACHE = 'horizon-v3';
+const SHELL = ['./', 'assets/css/horizon.css', 'assets/js/ink.js', 'assets/js/horizon.js', 'assets/js/pwa.js',
+  'assets/fonts/schibsted-latin.woff2', 'assets/fonts/schibsted-latin-ext.woff2', 'manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,10 +26,16 @@ async function fromNetwork(cache, request) {
 }
 
 function offlinePage() {
-    return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
-      '<title>Non in linea</title><body style="font-family:sans-serif;padding:2rem;background:#000;color:#eeebf6"><h1>Non sei in linea</h1>' +
-      '<p>Questa pagina non è ancora stata aperta.<br><span lang="en">You are offline and have not opened this page yet.</span></p><p><a style="color:#b9a4ff" href="' + self.registration.scope + '">Horizon</a></p>',
-    { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  const scope = self.registration.scope;
+  return new Response('<!doctype html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover">' +
+    '<meta name="theme-color" content="#e2e6e7"><title>Non in linea</title><style>' +
+    '@font-face{font-family:"Schibsted Grotesk";font-weight:400 900;src:url(' + scope + 'assets/fonts/schibsted-latin.woff2) format("woff2")}' +
+    'body{margin:0;padding:64px 24px;background:#e2e6e7;color:#0e1116;font:17px/1.47 "Schibsted Grotesk",system-ui,sans-serif}' +
+    'h1{font-size:34px;font-weight:800;line-height:1.02;letter-spacing:-.02em}p{color:#565d66;font-size:15px}' +
+    'a{color:#0e1116;font-weight:600;display:inline-block;padding:12px 0}</style>' +
+    '<h1>Non sei in linea</h1><p>Questa pagina non è ancora stata aperta.<br><span lang="en">You are offline and have not opened this page yet.</span></p>' +
+    '<a href="' + scope + '">Horizon</a>',
+  { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 async function respond(event) {

@@ -3,27 +3,39 @@
 
   var TEXT = {
     it: {
-      locale: 'it-IT', skip: 'Vai al contenuto', docs: 'Documentazione', credit: 'Basato su',
-      name: { '08': 'Mattina', '12': 'Mezzogiorno', '20': 'Sera' },
-      ready: { '08': 'L\'edizione del mattino è pronta', '12': 'L\'edizione di mezzogiorno è pronta', '20': 'L\'edizione della sera è pronta' },
-      last: 'Ultima edizione', news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; },
-      read: function (n) { return n + ' notizie lette'; }, soon: 'in arrivo', yesterday: 'Ieri',
-      editions: 'Edizioni di oggi', past: 'Giorni passati', empty: 'Ancora nessuna edizione',
-      open: 'Apri la fonte', score: 'voto', missing: 'Fonti non raggiunte: ', only: 'Questa edizione è disponibile solo in italiano.'
+      locale: 'it-IT', skip: 'Vai al contenuto', docs: 'Documentazione', credit: 'Basato su', back: 'Indietro',
+      name: { '08': 'Mattina', '12': 'Mezzogiorno', '20': 'Sera' }, edition: 'Edizione',
+      when: { '08': 'di stamattina', '12': 'di mezzogiorno', '20': 'di stasera' }, today: 'di oggi', yesterday: 'di ieri',
+      // "del 28", but "del 1º", "dell'8", "dell'11"
+      on: function (day, month) { return (day === 1 ? 'del 1º ' : day === 8 || day === 11 ? 'dell\'' + day + ' ' : 'del ' + day + ' ') + month; },
+      lead: function (n, when) { return n === 1 ? 'L\'unica notizia ' + when : 'La più importante delle ' + n + ' ' + when; },
+      other: function (rank, n, when) { return 'La numero ' + rank + ' per importanza, su ' + n + ' ' + when; },
+      news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; },
+      past: 'Giorni passati', nothingPast: 'Non ci sono ancora edizioni precedenti.', empty: 'Ancora nessuna edizione',
+      open: 'Leggi la fonte', missing: 'Fonti non raggiunte: ', only: 'Questa edizione è disponibile solo in italiano.',
+      language: 'Lingua: italiano. Switch to English'
     },
     en: {
-      locale: 'en-GB', skip: 'Skip to content', docs: 'Documentation', credit: 'Based on',
-      name: { '08': 'Morning', '12': 'Midday', '20': 'Evening' },
-      ready: { '08': 'The morning edition is ready', '12': 'The midday edition is ready', '20': 'The evening edition is ready' },
-      last: 'Latest edition', news: function (n) { return n === 1 ? '1 story' : n + ' stories'; },
-      read: function (n) { return n + ' stories read'; }, soon: 'coming', yesterday: 'Yesterday',
-      editions: 'Today\'s editions', past: 'Earlier days', empty: 'No editions yet',
-      open: 'Open source', score: 'score', missing: 'Sources not reached: ', only: 'This edition is only available in Italian.'
+      locale: 'en-GB', skip: 'Skip to content', docs: 'Documentation', credit: 'Based on', back: 'Back',
+      name: { '08': 'Morning', '12': 'Midday', '20': 'Evening' }, edition: 'Edition',
+      when: { '08': 'this morning\'s ', '12': 'today\'s midday ', '20': 'tonight\'s ' }, today: 'today\'s ', yesterday: 'yesterday\'s ',
+      on: function (day, month) { return { after: ' of ' + day + ' ' + month }; },
+      lead: function (n, when) {
+        var before = typeof when === 'string' ? when : 'the ', after = when.after || '';
+        if (n > 1) return 'The biggest of ' + before + n + ' stories' + after;
+        return before.charAt(0).toUpperCase() + before.slice(1) + 'only story' + after;
+      },
+      other: function (rank, n, when) {
+        return 'No. ' + rank + ' by importance of ' + (typeof when === 'string' ? when : 'the ') + n + ' stories' + (when.after || '');
+      },
+      news: function (n) { return n === 1 ? '1 story' : n + ' stories'; },
+      past: 'Earlier days', nothingPast: 'There are no earlier editions yet.', empty: 'No editions yet',
+      open: 'Read the source', missing: 'Sources not reached: ', only: 'This edition is only available in Italian.',
+      language: 'Language: English. Passa all\'italiano'
     }
   };
-  var SLOTS = ['08', '12', '20'];
-  // which of them are built, by the EDIZIONI setting
-  var BUILT = { 1: ['08'], 2: ['08', '20'], 3: SLOTS };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var SITES = { hackernews: 'Hacker News', github: 'GitHub' }; // here the name on the source line is a person's
 
   function savedLang() {
     try { return localStorage.getItem('horizon-lang') === 'en' ? 'en' : 'it'; } catch (e) { return 'it'; }
@@ -39,211 +51,315 @@
     return node;
   }
 
-  // Editions published before there were several a day carry no hour.
-  function slotOf(hour) { return SLOTS.indexOf(hour) < 0 ? '12' : hour; }
+  // Names such as "Grok 5", "River-1" or "MiniCPM-o 5.5" stay on one line.
+  function keep(node, text) {
+    var name = /[A-Z][\w.]*(?:-[\w.]+)* \d[\d.]*\d?|[^\s-]+(?:-[^\s-]+)+/g, from = 0, found;
+    node.textContent = '';
+    while ((found = name.exec(text))) {
+      if (found[0].length > 22) continue;
+      node.appendChild(document.createTextNode(text.slice(from, found.index)));
+      node.appendChild(el('span', { class: 'whole' }, found[0]));
+      from = name.lastIndex;
+    }
+    node.appendChild(document.createTextNode(text.slice(from)));
+    return node;
+  }
 
   function formatDay(day, t, options) {
-    var s = new Intl.DateTimeFormat(t.locale, Object.assign({ timeZone: 'UTC' }, options)).format(new Date(day + 'T12:00:00Z'));
-    return s.charAt(0).toUpperCase() + s.slice(1);
+    return new Intl.DateTimeFormat(t.locale, Object.assign({ timeZone: 'UTC' }, options)).format(new Date(day + 'T12:00:00Z'));
   }
-  function italianNow() {
-    var parts = {};
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
-    return { day: parts.year + '-' + parts.month + '-' + parts.day, hour: Number(parts.hour) };
+  function italianToday() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   }
 
-  // ---------------------------------------------------------------- particle clouds (drawn once, no animation)
-  function cloud(canvas, count, cx, cy, radius, hues, twist, seed) {
-    if (!canvas) return;
-    var w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(window.devicePixelRatio || 1, 3);
-    var x = canvas.getContext('2d');
-    if (!x || !w || !h) return;
-    canvas.width = w * ratio; canvas.height = h * ratio; x.scale(ratio, ratio);
-    function rnd() { return (seed = (seed * 16807) % 2147483647) / 2147483647; }
-    function gauss() { return Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd()); }
-    var R = radius * Math.min(document.documentElement.clientWidth, 480) / 390, i; // sized by the screen, not the canvas
-    x.globalCompositeOperation = 'lighter';
-    for (i = 0; i < count; i++) {
-      var u = rnd(), a = rnd() * 6.283, ring = Math.sqrt(rnd());
-      var rad = ring * R * (1 + 0.28 * Math.sin(3 * a + twist) + 0.14 * Math.sin(7 * a)) + gauss() * R * 0.07;
-      var turn = a + (1 - ring) * twist * 1.9;
-      var px = cx * w + Math.cos(turn) * rad * 1.25, py = cy * h + Math.sin(turn) * rad * 0.72 + Math.sin(turn * 2) * R * 0.16;
-      var hue = hues[Math.floor(u * hues.length)], alpha = 0.16 + 0.55 * rnd() * (ring > 0.55 ? 1 : 0.6);
-      x.fillStyle = 'hsla(' + (hue + gauss() * 8) + ',92%,' + (58 + rnd() * 30) + '%,' + alpha + ')';
-      var size = rnd() < 0.004 ? 2.6 : 0.9;
-      x.fillRect(px, py, size, size);
-    }
-    for (i = 0; i < 170; i++) { x.fillStyle = 'rgba(255,255,255,' + rnd() * 0.5 + ')'; x.fillRect(rnd() * w, rnd() * h, 0.8, 0.8); }
-    var glow = x.createRadialGradient(cx * w, cy * h, 0, cx * w, cy * h, R * 1.3);
-    glow.addColorStop(0, 'hsla(' + hues[0] + ',90%,60%,.16)'); glow.addColorStop(1, 'transparent');
-    x.fillStyle = glow; x.fillRect(0, 0, w, h);
-  }
-
-  // ---------------------------------------------------------------- shared chrome
-  function setChrome(lang, onPick) {
+  function setLanguage(lang) {
     var t = TEXT[lang];
     document.documentElement.lang = lang;
     document.querySelectorAll('[data-i18n]').forEach(function (node) { node.textContent = t[node.dataset.i18n]; });
-    document.querySelectorAll('.lang button').forEach(function (button) {
-      button.setAttribute('aria-pressed', String(button.dataset.lang === lang));
-      button.onclick = function () { saveLang(button.dataset.lang); onPick(button.dataset.lang); };
-    });
+  }
+
+  // Highest score first; with the same score, the order of the edition decides.
+  function byImportance(items) {
+    return items.map(function (item, i) { return [item, i]; })
+      .sort(function (a, b) { return (parseFloat(b[0].score) || 0) - (parseFloat(a[0].score) || 0) || a[1] - b[1]; })
+      .map(function (pair) { return pair[0]; });
+  }
+
+  // ---------------------------------------------------------------- where the drops fall (art units)
+  var DROP = 185;
+  function dropsFor(seed, count) {
+    var h = 7;
+    for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 2147483647;
+    function rnd() { return (h = (h * 48271) % 2147483647) / 2147483647; }
+    for (i = 0; i < 5; i++) rnd();
+    var drops = [];
+    for (i = 0; i < count; i++) {
+      var r = DROP * Math.pow(i + 1, -0.72), best = null, room = -Infinity; // each drop smaller than the one before
+      for (var k = 0; k < (i ? 30 : 1); k++) {
+        var x = i ? 240 + rnd() * 690 : 570 + rnd() * 180, y = i ? 520 + rnd() * 700 : 720 + rnd() * 200;
+        var free = drops.reduce(function (min, d) { return Math.min(min, Math.hypot(x - d.x, y - d.y) - d.r - r); }, Infinity);
+        if (free > room || !best) { room = free; best = { x: x, y: y }; }
+      }
+      drops.push({ x: best.x, y: best.y, r: r, fall: Math.max(0.9, 1.6 - i * 0.1) });
+    }
+    return drops;
   }
 
   // ---------------------------------------------------------------- home
-  function renderHome(root, posts) {
-    var lang = savedLang(), t = TEXT[lang], now = italianNow();
-    setChrome(lang, function () { renderHome(root, posts); });
-    root.textContent = '';
+  var root, posts, ink = null, drawn = '';
 
-    // days[day][slot] = the post in the chosen language, or the other one when that is all there is
+  // let the text reach the screen before the drawing is prepared
+  function afterPaint(work) { requestAnimationFrame(function () { setTimeout(work, 0); }); }
+
+  function dropInk() {
+    if (ink) ink.destroy();
+    ink = null;
+  }
+
+  // days[day][hour] = the post in the chosen language, or the other one when that is all there is
+  function byDay(lang) {
     var days = {};
     posts.forEach(function (post) {
-      var day = days[post.day] || (days[post.day] = {}), slot = slotOf(post.hour);
-      // newest first: a later post of the same slot only wins on language
-      if (!day[slot] || (day[slot].lang !== lang && post.lang === lang)) day[slot] = post;
+      var day = days[post.day] || (days[post.day] = {});
+      if (!day[post.hour] || (day[post.hour].lang !== lang && post.lang === lang)) day[post.hour] = post;
     });
-    var order = Object.keys(days).sort().reverse();
+    return days;
+  }
 
-    var canvas = el('canvas', { id: 'cloud', 'aria-hidden': 'true' });
-    var head = el('header', { class: 'hero' });
-    head.appendChild(canvas);
-    head.appendChild(el('span', { class: 'hud' }, formatDay(now.day, t, { weekday: 'long', day: 'numeric', month: 'long' })));
-    head.appendChild(el('h1', {}, 'Horizon'));
-    root.appendChild(head);
+  function renderHome() {
+    var lang = savedLang(), t = TEXT[lang], today = italianToday(), past = location.hash === '#giorni';
+    var days = byDay(lang), order = Object.keys(days).sort().reverse();
+    var newest = order[0], hour = newest && Object.keys(days[newest]).sort().pop();
+    var latest = newest && days[newest][hour];
+    var signature = [lang, today, past, latest && latest.url, root.clientWidth].join(' ');
+    if (signature === drawn) return;
+    drawn = signature;
 
-    if (!order.length) {
-      head.appendChild(el('p', {}, t.empty));
-    } else {
-      var newest = order[0], today = days[newest];
-      var latest = SLOTS.filter(function (slot) { return today[slot]; }).pop();
-      head.appendChild(el('p', {}, newest === now.day ? t.ready[latest]
-        : t.last + ': ' + formatDay(newest, t, { day: 'numeric', month: 'long' }) + ', ' + t.name[latest].toLowerCase()));
-      var total = (today[latest].quote.match(/\d+/) || [])[0];
-      if (total) head.appendChild(el('p', { class: 'small' }, t.read(total)));
+    setLanguage(lang);
+    dropInk();
+    root.textContent = '';
+    document.body.classList.toggle('past', past);
+    if (past) renderPast(t, today, days, order, latest);
+    else renderLatest(lang, t, today, newest, hour, latest);
+    window.scrollTo(0, 0);
+  }
 
-      var orbs = el('nav', { class: 'orbs', 'aria-label': t.editions });
-      var built = BUILT[root.dataset.editions] || SLOTS;
-      SLOTS.filter(function (slot) { return today[slot] || built.indexOf(slot) >= 0; }).forEach(function (slot) {
-        var post = today[slot];
-        var coming = !post && newest === now.day && now.hour < Number(slot);
-        var orb = post ? el('a', { href: post.url, class: 'orb' + (slot === latest ? ' on' : '') }) : el('span', { class: 'orb off' });
-        orb.appendChild(el('b', {}, String(Number(slot))));
-        orb.appendChild(el('small', {}, post ? t.news(post.news) : coming ? t.soon : '—'));
-        orbs.appendChild(orb);
-      });
-      root.appendChild(orbs);
+  function renderLatest(lang, t, today, newest, hour, latest) {
+    var canvas = el('canvas', { class: 'ink', 'aria-hidden': 'true' });
+    var top = el('header', { class: 'top' });
+    top.appendChild(el('p', {}, 'Horizon, ' + formatDay(today, t, { day: 'numeric', month: 'long' })));
+    var other = lang === 'it' ? 'en' : 'it';
+    var button = el('button', { type: 'button', class: 'lang', 'data-lang': other, 'aria-label': t.language }, lang.toUpperCase());
+    button.onclick = function () { saveLang(other); renderHome(); root.querySelector('.lang').focus(); };
+    top.appendChild(button);
 
-      if (order.length > 1) {
-        var list = el('section', { class: 'days' });
-        list.appendChild(el('h2', {}, t.past));
-        var yesterday = new Date(Date.parse(now.day + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
-        order.slice(1, 21).forEach(function (day) {
-          var slots = SLOTS.filter(function (slot) { return days[day][slot]; });
-          var row = el('div', {});
-          var name = day === yesterday ? t.yesterday : formatDay(day, t, { weekday: 'long', day: 'numeric', month: 'short' });
-          row.appendChild(el('a', { class: 'day', href: days[day][slots[slots.length - 1]].url }, name));
-          var dots = el('span', {});
-          slots.forEach(function (slot) {
-            dots.appendChild(el('a', { class: 'dot s' + slot, href: days[day][slot].url, 'aria-label': name + ', ' + t.name[slot] }));
-          });
-          row.appendChild(dots);
-          list.appendChild(row);
-        });
-        root.appendChild(list);
-      }
+    var picks = el('div', { class: 'picks' });
+    var bottom = el('div', { class: 'bottom' });
+    var title = el('h1', {}), why = el('p', { class: 'why', 'aria-live': 'polite' });
+    [canvas, top, picks, el('div', { class: 'gap' }), bottom].forEach(function (node) { root.appendChild(node); });
+    bottom.appendChild(title);
+
+    var items = latest ? byImportance(latest.items || []) : [];
+    var n = items.length;
+    if (n) bottom.appendChild(why);
+    else title.textContent = t.empty;
+    bottom.appendChild(el('a', { class: 'quiet', href: '#giorni' }, t.past));
+    if (!n) return;
+
+    var yesterday = new Date(Date.parse(today + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
+    var when = newest === today ? t.when[hour] || t.today : newest === yesterday ? t.yesterday
+      : t.on(Number(newest.slice(8)), formatDay(newest, t, { month: 'long' }));
+    var text = new DOMParser();
+    function plain(html) { return text.parseFromString(html, 'text/html').body.textContent; }
+
+    function pick(rank) {
+      // the first story is at the top of the page already: no anchor, so its drop of ink stays in sight
+      var item = items[rank], link = el('a', { href: latest.url + (rank && item.id ? '#' + item.id : '') });
+      title.textContent = '';
+      title.appendChild(keep(link, plain(item.title)));
+      why.textContent = rank ? t.other(rank + 1, n, when) : t.lead(n, when);
     }
-    cloud(canvas, 24000, 0.5, 0.42, 128, [262, 278, 215, 315], 2.4, 7);
+    pick(0);
+
+    var mine = drawn;
+    afterPaint(function () {
+      if (mine !== drawn || !canvas.isConnected) return; // another view took its place meanwhile
+      // canvas from the top of the screen down to the title
+      function limits() {
+        var base = root.getBoundingClientRect().top;
+        return { top: top.getBoundingClientRect().bottom - base, floor: bottom.getBoundingClientRect().top - base };
+      }
+      function fade() {
+        var l = limits();
+        return [l.top - 4, l.top + 60, l.floor - 64, l.floor - 6];
+      }
+      var edge = limits(), width = root.clientWidth;
+      canvas.style.height = Math.round(edge.floor + 30) + 'px';
+      var room = edge.floor - edge.top;
+      var scale = Math.min(width / 1170, Math.max(room / 1350, width / 1170 * 0.55)); // long title, small screen: smaller drawing
+      var seed = newest + ' ' + hour, drops = dropsFor(seed, n);
+      ink = window.Ink(canvas, {
+        seed: seed, drops: drops, fade: fade(),
+        view: { scale: scale, x: 0, y: 0 }, center: [width / 2, edge.top + room / 2],
+        tap: pick, restored: function () { drawn = ''; renderHome(); }
+      });
+
+      // The same drops for keyboard and screen readers; a finger touches the ink itself.
+      drops.forEach(function (drop, rank) {
+        var spot = el('button', { type: 'button', class: 'drop', 'aria-label': plain(items[rank].title) });
+        spot.style.left = (ink.view.x + drop.x * scale) + 'px';
+        spot.style.top = (ink.view.y + drop.y * scale) + 'px';
+        spot.onclick = function () { pick(rank); };
+        picks.appendChild(spot);
+      });
+      // a longer title, or the font arriving, moves the edge of the text
+      if (window.ResizeObserver) {
+        var watch = new ResizeObserver(function () {
+          if (!bottom.isConnected) watch.disconnect();
+          else if (ink) ink.setFade(fade());
+        });
+        watch.observe(bottom);
+      }
+    });
+  }
+
+  function renderPast(t, today, days, order, latest) {
+    root.appendChild(el('a', { class: 'quiet back', href: '#' }, t.back));
+    root.appendChild(el('h1', {}, t.past));
+    var any = false;
+    order.forEach(function (day) {
+      var hours = Object.keys(days[day]).sort().reverse().filter(function (hour) { return days[day][hour] !== latest; });
+      if (!hours.length) return;
+      any = true;
+      var section = el('section', {});
+      var name = formatDay(day, t, { weekday: 'long', day: 'numeric', month: 'long' });
+      section.appendChild(el('h2', {}, name.charAt(0).toUpperCase() + name.slice(1)));
+      hours.forEach(function (hour) {
+        var post = days[day][hour];
+        section.appendChild(el('a', { href: post.url }, (t.name[hour] || t.edition) + ', ' + t.news(post.news)));
+      });
+      root.appendChild(section);
+    });
+    if (!any) root.appendChild(el('p', {}, t.nothingPast));
   }
 
   // ---------------------------------------------------------------- one edition
-  function buildArticles(main, t) {
-    var headings = Array.prototype.slice.call(main.querySelectorAll(':scope > h3'));
-    if (!headings.length) return; // an edition without news stays as it was written
-    var palettes = [[12, 340, 30], [190, 215, 262], [45, 55, 30], [280, 300, 262]];
-    var articles = headings.map(function (h3) {
-      var article = el('article', {});
-      var before = h3.previousElementSibling;
-      var anchor = before && before.querySelector('a[id^="item-"]');
-      if (anchor) article.id = anchor.id;
-      var nodes = [];
-      for (var node = h3; node && node.tagName !== 'HR' && node.tagName !== 'H2'; node = node.nextElementSibling) {
-        if (node.querySelector('a[id^="item-"]')) break;
-        nodes.push(node);
+  function readStory(main, h3) {
+    var story = { nodes: [], id: '', text: [], context: [] };
+    var before = h3.previousElementSibling;
+    var anchor = before && before.querySelector('a[id^="item-"]');
+    if (anchor) story.id = anchor.id;
+    for (var node = h3.nextElementSibling; node && !/^(H2|H3|HR)$/.test(node.tagName); node = node.nextElementSibling) {
+      if (node.querySelector('a[id^="item-"]') || node.classList.contains('repo-day-line')) break;
+      if (node.classList.contains('source-line')) story.source = node;
+      else if (node.tagName === 'P' && !node.classList.contains('tag-line')) {
+        var lead = node.querySelector('strong:first-child');
+        if (lead && lead.textContent.charAt(0) === '「') { lead.remove(); story.context.push(node); }
+        else story.text.push(node);
       }
-      main.insertBefore(article, h3);
-      article.appendChild(el('canvas', { 'aria-hidden': 'true' }));
-      nodes.forEach(function (n) { article.appendChild(n); });
+    }
+    var link = h3.querySelector('a[href]');
+    story.url = link && link.href;
+    story.score = (h3.textContent.match(/([\d.]+)\/10/) || [])[1];
+    story.title = link ? link.textContent : h3.textContent.replace(/\s*⭐️?.*$/, '');
+    return story;
+  }
 
-      var link = h3.querySelector('a[href]');
-      var score = (h3.textContent.match(/([\d.]+)\/10/) || [])[1];
-      if (link) h3.replaceChildren(link);
-
-      var source = article.querySelector('.source-line');
-      if (source) {
-        var discussion = source.querySelector('a');
-        var parts = source.textContent.split(' · ');
-        if (discussion) parts.pop();
-        var meta = el('p', { class: 'meta' });
-        parts.slice(1).forEach(function (part) { meta.appendChild(el('span', {}, part)); });
-        if (score) meta.appendChild(el('span', {}, t.score + ' ' + score));
-        if (discussion) meta.appendChild(discussion);
-        source.remove();
-        h3.after(meta);
+  function sourceLine(story, t, day) {
+    var line = el('p', { class: 'source' }), said = '';
+    if (story.source) {
+      var parts = story.source.textContent.trim().split(' · ');
+      if (story.source.querySelector('a')) parts.pop(); // the discussion link
+      var name = SITES[parts[0]] || parts[1] || parts[0];
+      var date = parts.length > 2 ? parts[parts.length - 1] : '';
+      var numbers = date.match(/^(\d{1,2})\/(\d{1,2})/), words = date.match(/^([A-Z][a-z]{2}) (\d{1,2})/);
+      var month = numbers ? Number(numbers[2]) : words ? MONTHS.indexOf(words[1]) + 1 : 0;
+      if (month) {
+        var number = numbers ? numbers[1] : words[2];
+        var year = Number(day.slice(0, 4)) - (month > Number(day.slice(5, 7)) ? 1 : 0);
+        date = formatDay(year + '-' + String(month).padStart(2, '0') + '-' + String(number).padStart(2, '0'), t, { day: 'numeric', month: 'long' });
       }
-      article.querySelectorAll('p > strong:first-child').forEach(function (strong) {
-        if (strong.textContent.charAt(0) !== '「') return;
-        strong.textContent = strong.textContent.replace(/[「」]/g, '');
-        strong.parentNode.classList.add('background');
-      });
-      if (link) article.appendChild(el('a', { class: 'open', href: link.href }, t.open));
-      return article;
-    });
+      said = [name, date].filter(Boolean).join(', ') + '. ';
+    }
+    line.appendChild(document.createTextNode(said));
+    if (story.url) line.appendChild(el('a', { href: story.url }, t.open));
+    return line;
+  }
 
-    var repo = main.querySelector(':scope > .repo-day-line');
-    if (repo) main.appendChild(repo);
-    // Drop the counter and the table of contents; keep section names only if there are several.
-    var sections = main.querySelectorAll(':scope > h2').length;
-    Array.prototype.slice.call(main.children).forEach(function (node) {
-      if (node !== repo && node.tagName !== 'ARTICLE' && !(node.tagName === 'H2' && sections > 1)) node.remove();
+  function buildStory(story, rank, count, t, day) {
+    var lead = rank === 0;
+    var box = el(lead ? 'article' : 'details', { class: 'story' + (lead ? ' lead' : '') });
+    if (story.id && !lead) box.id = story.id;
+    var title = keep(el(lead ? 'h1' : 'h2', {}), story.title);
+    if (lead) {
+      box.appendChild(title);
+    } else {
+      title.style.fontSize = (27 - (count > 2 ? (rank - 1) * 7 / (count - 2) : 0)).toFixed(1) + 'px';
+      var summary = el('summary', {});
+      summary.appendChild(title);
+      box.appendChild(summary);
+    }
+    story.text.forEach(function (node) { box.appendChild(node); });
+    story.context.forEach(function (node) { node.className = 'context'; box.appendChild(node); });
+    box.appendChild(sourceLine(story, t, day));
+    return box;
+  }
+
+  function editionInk(seed) {
+    var canvas = document.querySelector('.masthead canvas');
+    var width = canvas.clientWidth, height = canvas.clientHeight, scale = Math.min(width / 1170, height / 1080);
+    var title = canvas.parentNode.clientHeight; // where the text begins
+    dropInk();
+    ink = window.Ink(canvas, {
+      seed: seed, drops: [{ x: 820, y: 290, r: 175, fall: 0.5 }], // the drop of the first story
+      view: { scale: scale, x: width - 1170 * scale, y: 0 },
+      fade: [-2, -1, title - 120, title - 4],
+      restored: function () { editionInk(seed); }
     });
-    articles.forEach(function (article, i) {
-      cloud(article.querySelector('canvas'), 1500, 0.4, 0.5, 24, palettes[i % palettes.length], 2.2, 31 + i * 22);
-    });
-    var target = location.hash && document.getElementById(location.hash.slice(1));
-    if (target) target.scrollIntoView();
   }
 
   function renderEdition() {
     var lang = document.documentElement.lang === 'en' ? 'en' : 'it', t = TEXT[lang];
-    var main = document.getElementById('content'), data = document.body.dataset, slot = slotOf(data.hour);
-    function twinOf(code) { return document.querySelector('link[rel="alternate"][hreflang="' + code + '"]'); }
-    function noteMissing(code) {
-      if (code !== lang && !twinOf(code) && !main.querySelector('.only')) main.prepend(el('p', { class: 'only', role: 'status' }, TEXT[code].only));
+    var main = document.getElementById('content'), data = document.body.dataset;
+    setLanguage(lang);
+
+    var headings = Array.prototype.slice.call(main.querySelectorAll(':scope > h3'));
+    if (headings.length) { // an edition without news stays as it was written
+      var stories = byImportance(headings.map(function (h3) { return readStory(main, h3); }));
+      var boxes = stories.map(function (story, rank) { return buildStory(story, rank, stories.length, t, data.day); });
+      var repo = main.querySelector(':scope > .repo-day-line');
+      main.textContent = '';
+      boxes.forEach(function (box) { main.appendChild(box); });
+      if (repo) main.appendChild(repo);
+      document.body.classList.add('ready');
+      afterPaint(function () { editionInk(data.day + ' ' + data.hour); });
+
+      var target = location.hash && document.getElementById(location.hash.slice(1));
+      if (target && target.tagName === 'DETAILS') {
+        target.open = true;
+        target.scrollIntoView();
+      } else {
+        window.scrollTo(0, 0);
+      }
     }
-    setChrome(lang, function (picked) {
-      var twin = twinOf(picked);
-      if (picked === lang) return;
-      if (twin) location.replace(twin.getAttribute('href'));
-      else noteMissing(picked);
-    });
-    document.getElementById('edition-name').textContent = t.name[slot];
-    document.getElementById('edition-date').textContent = formatDay(data.day, t, { weekday: 'long', day: 'numeric', month: 'long' });
-    buildArticles(main, t);
-    noteMissing(savedLang()); // after the rebuild, which keeps only the articles
+
     if (data.missing) main.appendChild(el('p', { class: 'only' }, t.missing + data.missing));
-    cloud(document.getElementById('cloud'), 9000, 0.5, 0.36, 96, [262, 278, 215], 1.8, 7);
+    var wanted = savedLang();
+    if (wanted !== lang && !document.querySelector('link[rel="alternate"][hreflang="' + wanted + '"]')) {
+      main.appendChild(el('p', { class: 'only', role: 'status' }, TEXT[wanted].only));
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    var home = document.getElementById('home');
+    root = document.getElementById('home');
     var data = document.getElementById('editions');
-    if (home && data) {
-      var posts = JSON.parse(data.textContent);
-      renderHome(home, posts);
+    if (root && data) {
+      posts = JSON.parse(data.textContent);
+      renderHome();
+      window.addEventListener('hashchange', renderHome);
+      window.addEventListener('resize', renderHome); // only a new width redraws
       // Back from an edition, the language may have changed there.
-      window.addEventListener('pageshow', function (event) { if (event.persisted) renderHome(home, posts); });
+      window.addEventListener('pageshow', function (event) { if (event.persisted) renderHome(); });
     } else if (document.body.classList.contains('edition')) {
       renderEdition();
     }
