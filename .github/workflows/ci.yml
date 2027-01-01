@@ -53,8 +53,9 @@ jobs:
         run: |
           run="uv run --locked --extra dev --with playwright --with python-liquid==3.0.0 python"
           $run -c "import liquid"
-          $run -m playwright install --with-deps chromium
           $run -m pytest -v tests/test_site_browser.py
+        env:
+          BROWSER_CHANNEL: chrome  # the runner's own Chrome: nothing to download
 
       - name: Build source distribution and wheel
         run: uv build

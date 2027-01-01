@@ -5,6 +5,7 @@ installed (see ci.yml):  uv run --extra dev --with playwright --with python-liqu
 """
 
 import json
+import os
 import shutil
 import threading
 import time
@@ -87,7 +88,7 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
     edition = base + "2027/01/01/summary-it-08.html"
 
     with sync_api.sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL"))
         context = browser.new_context(**playwright.devices["iPhone 13"])
         page = context.new_page()
         errors = []
