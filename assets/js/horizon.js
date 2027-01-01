@@ -201,10 +201,12 @@
       return article;
     });
 
+    var repo = main.querySelector(':scope > .repo-day-line');
+    if (repo) main.appendChild(repo);
     // Drop the counter and the table of contents; keep section names only if there are several.
     var sections = main.querySelectorAll(':scope > h2').length;
     Array.prototype.slice.call(main.children).forEach(function (node) {
-      if (node.tagName !== 'ARTICLE' && !(node.tagName === 'H2' && sections > 1)) node.remove();
+      if (node !== repo && node.tagName !== 'ARTICLE' && !(node.tagName === 'H2' && sections > 1)) node.remove();
     });
     articles.forEach(function (article, i) {
       cloud(article.querySelector('canvas'), 1500, 0.4, 0.5, 24, palettes[i % palettes.length], 2.2, 31 + i * 22);
