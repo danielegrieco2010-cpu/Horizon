@@ -1,11 +1,11 @@
-<link rel="icon" href="{{ '/assets/icons/icon-192.png' | relative_url }}">
+<link rel="icon" href="{{ '/assets/icons/icon-192.png' | relative_url }}?v=2">
 <link rel="alternate" type="application/rss+xml" title="Horizon Daily RSS (All)" href="{{ '/feed.xml' | relative_url }}">
 <link rel="alternate" type="application/atom+xml" title="Horizon (italiano)" href="{{ '/feed-it.xml' | relative_url }}">
 <link rel="alternate" type="application/atom+xml" title="Horizon (English)" href="{{ '/feed-en.xml' | relative_url }}">
 {% if page.lang and page.date %}{% assign other = "en" %}{% if page.lang == "en" %}{% assign other = "it" %}{% endif %}{% assign mine = "summary-" | append: page.lang %}{% assign theirs = "summary-" | append: other %}{% assign twin_url = page.url | replace: mine, theirs %}{% assign twins = site.posts | where: "url", twin_url %}{% for twin in twins %}<link rel="alternate" hreflang="{{ twin.lang }}" href="{{ twin.url | relative_url }}">
 {% endfor %}{% endif %}
 <link rel="manifest" href="{{ '/manifest.webmanifest' | relative_url }}">
-<link rel="apple-touch-icon" href="{{ '/assets/icons/apple-touch-icon.png' | relative_url }}">
+<link rel="apple-touch-icon" href="{{ '/assets/icons/apple-touch-icon.png' | relative_url }}?v=2">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Horizon">
