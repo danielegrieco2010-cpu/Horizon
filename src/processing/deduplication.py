@@ -132,9 +132,9 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
 _PUBLISHED_HEADING = re.compile(r"^#{2,3} \[.*\]\((https?://[^)\s]+)\) \u2b50", re.MULTILINE)
 
 
-def drop_published(items: list[ContentItem], directory: Path, today: str, editions: int = 3) -> list[ContentItem]:
+def drop_published(items: list[ContentItem], directory: Path, current: str, editions: int = 9) -> list[ContentItem]:
     """Drop items linked by a headline of the last editions (Pages posts copied into ``directory``)."""
-    posts = sorted(p for p in directory.glob("*.md") if not p.name.startswith(today))[-editions:]
+    posts = sorted(p for p in directory.glob("*.md") if p.name != current)[-editions:]
     seen = {
         deduplication_url_key(html.unescape(url))
         for post in posts

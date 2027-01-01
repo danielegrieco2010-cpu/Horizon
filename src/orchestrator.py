@@ -12,6 +12,7 @@ from .cli.icons import get_icons
 from .cli.summary import RunSummary
 from .models import Config, ContentItem
 from .storage.manager import StorageManager
+from .services.pages import post_name
 from .services.publisher import DigestPublisher
 from .scrapers.collector import FetchReport, SourceCollector, sub_source_label
 from .ai.client import AIClient, create_ai_client
@@ -190,7 +191,8 @@ class HorizonOrchestrator:
         fresh = merged
         if data_dir := getattr(self.storage, "data_dir", None):  # integrations may pass a minimal storage
             today = datetime.now(timezone.utc).date().isoformat()
-            fresh = deduplication.drop_published(merged, data_dir / "published", today)
+            current = post_name(today, self.config.ai.languages[0])
+            fresh = deduplication.drop_published(merged, data_dir / "published", current)
         if len(fresh) < len(merged):
             self.console.print(
                 f"{self.icons['cleanup']} Skipped {len(merged) - len(fresh)} items already published\n"

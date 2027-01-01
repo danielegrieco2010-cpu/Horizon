@@ -1,6 +1,7 @@
 """Write a daily digest as a Jekyll post for GitHub Pages."""
 
 import html
+import os
 import re
 from pathlib import Path
 
@@ -37,15 +38,22 @@ def _pages_post_body(content: str, language: str) -> str:
     return f'<div dir="rtl" lang="{html.escape(language)}" markdown="1">\n\n{body}\n</div>\n'
 
 
+def post_name(date: str, lang: str) -> str:
+    """File name of a Pages post; ``HORIZON_EDITION`` (an hour) allows several editions a day."""
+    edition = os.environ.get("HORIZON_EDITION")
+    return f"{date}-summary-{lang}" + (f"-{edition}" if edition else "") + ".md"
+
+
 def save_pages_post(summary: str, date: str, lang: str) -> Path:
     posts = Path("docs/_posts")
     posts.mkdir(parents=True, exist_ok=True)
-    path = safe_output_path(posts, f"{date}-summary-{lang}.md")
+    path = safe_output_path(posts, post_name(date, lang))
+    edition = os.environ.get("HORIZON_EDITION")
     front_matter = (
         "---\n"
         "layout: default\n"
         f'title: "{_TITLES.get(lang, "Horizon Summary")}: {date} ({lang.upper()})"\n'
-        f"date: {date}\n"
+        + (f'date: {date} {edition}:00:00\nedition: "ore {edition}:00"\n' if edition else f"date: {date}\n") +
         f'lang: "{lang}"\n'  # The quotes stop YAML from reading Norwegian "no" as false.
         "---\n\n"
     )
