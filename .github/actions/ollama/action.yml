@@ -1,0 +1,25 @@
+name: Ollama
+description: Install Ollama, restore the cached model and serve it on localhost
+inputs:
+  model:
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Restore model cache
+      uses: actions/cache@v4
+      with:
+        path: ~/ollama-models
+        key: ollama-${{ inputs.model }}
+    - name: Install and start Ollama
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+      run: |
+        curl -fsSL https://ollama.com/install.sh | sh
+        sudo systemctl stop ollama || true
+        OLLAMA_MODELS="$HOME/ollama-models" OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1 \
+          OLLAMA_KEEP_ALIVE=60m nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+        timeout 60 bash -c 'until curl -sf http://127.0.0.1:11434/api/version; do sleep 2; done'
+        for attempt in 1 2 3; do ollama pull "$MODEL" && exit 0; sleep 60; done
+        exit 1

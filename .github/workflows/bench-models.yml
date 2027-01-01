@@ -1,0 +1,35 @@
+name: Bench Models
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: JSON array of Ollama model tags
+        default: '["qwen3.5:4b","gemma4:e4b-it-qat","gemma4:12b-it-qat","ministral-3:latest","granite4.2:8b-q4_0"]'
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+      - run: uv sync
+      - uses: ./.github/actions/ollama
+        with:
+          model: ${{ matrix.model }}
+      - name: Bench
+        env:
+          MODEL: ${{ matrix.model }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONPATH: .
+        run: uv run python scripts/bench_model.py "$MODEL" 2

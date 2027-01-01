@@ -408,6 +408,8 @@ class OpenAIClient(_OpenAIChatClient):
         base_url = self._resolve_base_url(config)
         if base_url:
             kwargs["base_url"] = base_url
+        if config.provider == AIProvider.OLLAMA:
+            kwargs.update(timeout=1800.0, max_retries=1)
         super().__init__(config, AsyncOpenAI(**kwargs))
 
     @classmethod

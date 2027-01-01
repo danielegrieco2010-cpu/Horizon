@@ -1,0 +1,30 @@
+{
+  "direction": "ltr",
+  "inherit_regions": true,
+  "labels": {
+    "header": "Horizon Daily",
+    "source": "Fonte",
+    "background": "Contesto",
+    "discussion": "Discussione",
+    "references": "Riferimenti",
+    "tags": "Etichette",
+    "tag_separator": ", ",
+    "block_title": "**「{title}」**",
+    "selected_items": "Su {total} notizie, ne sono state selezionate {selected} importanti",
+    "overview_selected": "Selezionate {selected} notizie importanti su {total} raccolte.",
+    "overview_details": "I dettagli arrivano una notizia alla volta, così leggi solo gli argomenti che ti interessano.",
+    "card_digest_label": "Riassunto",
+    "card_read_text": "Leggi il riassunto completo",
+    "item_position": "Notizia {index}/{total}",
+    "published_at": "{dt:%d/%m, %H:%M} UTC",
+    "collapsible_empty": "Analizzate {total} notizie, ma nessuna ha raggiunto la soglia di importanza.",
+    "collapsible_details": "Apri i pannelli qui sotto per leggere il riassunto completo in Feishu/Lark.",
+    "title_daily": "Horizon {date}: riassunto del giorno",
+    "title_overview": "Horizon {date}: panoramica",
+    "title_collapsible": "Horizon {date}: riassunto a pannelli",
+    "wechat_budget_footer": "Rispondi al bot per rinnovare il limite di risposte WeChat.",
+    "wechat_test_message": "# Test WeChat di Horizon\n\nQuesto è un messaggio di prova.",
+    "empty_analyzed": "Analizzate {total} notizie, ma nessuna ha raggiunto la soglia di importanza.",
+    "empty_body": "Oggi non ci sono novità rilevanti. Possibili motivi:\n- Giornata tranquilla nelle fonti seguite\n- Soglia di punteggio dell'IA troppo alta\n- Poche fonti di informazione\n\nCosa si può fare:\n1. Abbassare la soglia del profilo\n2. Aggiungere fonti diverse\n3. Controllare che il modello di IA funzioni\n"
+  }
+}

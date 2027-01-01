@@ -1,0 +1,90 @@
+name: Daily Horizon Summary
+
+on:
+  schedule:
+    # UTC, always after midnight so the UTC date of the edition is also the Italian one.
+    # 00:17 is 01:17 in Italy (02:17 in summer), leaving margin before 07:00 for a CPU-only
+    # run and GitHub's schedule delays. Later runs are retries: they stop at once when
+    # today's edition is already online.
+    - cron: '17 0 * * *'
+    - cron: '47 2 * * *'
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if today's edition is online
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily-summary
+
+jobs:
+  daily-summary:
+    runs-on: ubuntu-latest  # standard runner: free on public repositories
+    timeout-minutes: 350
+    permissions:
+      contents: write  # publish to gh-pages
+      actions: write   # re-enable this schedule (see the last step)
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Is today's edition already online?
+        id: today
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          post="_posts/$(date +%F)-summary-it.md"
+          if [ "$FORCE" != "true" ] && git fetch --depth=1 origin gh-pages && git cat-file -e "FETCH_HEAD:$post"; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install uv
+        if: steps.today.outputs.done != 'true'
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.12"
+
+      - name: Read model name
+        if: steps.today.outputs.done != 'true'
+        id: config
+        run: echo "model=$(jq -r .ai.model data/config.github.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Start Ollama
+        if: steps.today.outputs.done != 'true'
+        uses: ./.github/actions/ollama
+        with:
+          model: ${{ steps.config.outputs.model }}
+
+      - name: Run Horizon
+        if: steps.today.outputs.done != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          uv sync
+          cp data/config.github.json data/config.json
+          uv run horizon --hours 24 || { sleep 300; uv run horizon --hours 24; }
+
+      - name: Prepare monthly language indexes
+        if: steps.today.outputs.done != 'true'
+        run: bash scripts/pages-language-index.sh --include-published
+
+      - name: Deploy to GitHub Pages
+        if: steps.today.outputs.done != 'true' && hashFiles('docs/_posts/*.md') != ''
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
+        with:
+          github_token: ${{ github.token }}
+          publish_dir: ./docs
+          keep_files: true  # keep earlier editions
+          commit_message: "Daily Summary"
+          publish_branch: gh-pages
+          enable_jekyll: true
+
+      - name: Keep the schedule enabled
+        # GitHub disables schedules after 60 days without repository activity.
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/daily-summary.yml/enable"

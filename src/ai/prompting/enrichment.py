@@ -20,6 +20,8 @@ GROUNDING_RULES = f"""- Treat the source item as the primary account of what hap
 def artifact_language_suffix(language: str) -> str:
     if language.lower() == "zh":
         target = "Simplified Chinese (language tag `zh`)"
+    elif language.lower() == "it":
+        target = "Italian (language tag `it`)"
     elif language.lower() == "ru":
         target = "Russian (language tag `ru`)"
     elif language.lower() == "ar":

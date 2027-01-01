@@ -10,6 +10,27 @@
 # switcher  accessible name of the language switcher, in this language
 # feed      optional: the Atom feed file in docs/ for this language
 # home.*    the labels of this language's section on the home page
+- code: it
+  name: Italiano
+  dir: ltr
+  switcher: Lingua
+  feed: feed-it.xml
+  home:
+    intro: "Benvenuto in [Horizon](https://github.com/Thysrael/Horizon) di Thysrael, un sistema che raccoglie le notizie con l'aiuto dell'IA."
+    docs: Documentazione (solo in inglese)
+    digest: Riassunto quotidiano
+    subscribe: Iscriviti al feed italiano
+    empty: Ancora nessuna edizione
+    links:
+      - title: Guida alla configurazione
+        url: configuration
+        note: "Fornitori di IA, fonti, filtri e variabili d'ambiente"
+      - title: Raccolta dalle fonti
+        url: scrapers
+        note: "Come Horizon raccoglie contenuti da GitHub, Hacker News, RSS e Reddit"
+      - title: Sistema di punteggio
+        url: scoring
+        note: "Analisi dei contenuti con l'IA e scala da 0 a 10"
 - code: zh
   name: 中文
   dir: ltr
