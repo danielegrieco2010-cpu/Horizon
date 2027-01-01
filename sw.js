@@ -17,7 +17,11 @@ async function fromNetwork(cache, request) {
   // no-cache: revalidate instead of trusting GitHub Pages' 10-minute browser cache.
   const response = await fetch(request.url, { cache: 'no-cache', mode: request.mode === 'navigate' ? 'same-origin' : request.mode });
   if (response.redirected && request.mode === 'navigate') return Response.redirect(response.url);
-  if (response.ok || response.type === 'opaque') await cache.put(request, response.clone()).catch(() => {});
+  if (response.ok || response.type === 'opaque') {
+    // one saved copy per versioned file
+    if (request.url.includes('?v=')) await cache.delete(request, { ignoreSearch: true });
+    await cache.put(request, response.clone()).catch(() => {});
+  }
   return response;
 }
 
@@ -31,14 +35,15 @@ function offlinePage() {
 async function respond(event) {
   const request = event.request;
   const cache = await caches.open(CACHE);
-  const saved = (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
+  const exact = await cache.match(request);
+  const saved = exact || (await cache.match(request, { ignoreSearch: true })); // another version: offline only
   const network = fromNetwork(cache, request);
   // A slow answer still refreshes the saved copy after the page has been shown.
   event.waitUntil(network.catch(() => {}));
   try {
-    const response = await (saved
+    const response = await (exact
       // The waits add up (page, then its files): about five seconds in all.
-      ? Promise.race([network, new Promise((done) => setTimeout(done, request.mode === 'navigate' ? 4000 : 1000, saved.clone()))])
+      ? Promise.race([network, new Promise((done) => setTimeout(done, request.mode === 'navigate' ? 4000 : 1000, exact.clone()))])
       : network);
     // A server error must not hide the last good copy.
     return response.status >= 500 && saved ? saved : response;
