@@ -71,6 +71,7 @@
       "enabled": true,
       "fetch_top_stories": 30,
       "min_score": 150,
+      "content_extractor": "trafilatura",
       "profile": "tech-news"
     },
     "rss": [

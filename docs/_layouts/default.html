@@ -11,7 +11,7 @@
     {% include head-custom.html %}
   </head>
   {% if page.url == "/" %}{% assign kind = "home" %}{% elsif page.lang and page.date %}{% assign kind = "edition" %}{% else %}{% assign kind = "doc" %}{% endif %}
-  <body class="{{ kind }}"{% if kind == "edition" %} data-day="{{ page.date | date: '%F' }}" data-hour="{{ page.date | date: '%H' }}"{% endif %}>
+  <body class="{{ kind }}"{% if kind == "edition" %} data-day="{{ page.date | date: '%F' }}" data-hour="{{ page.date | date: '%H' }}"{% if page.missing %} data-missing="{{ page.missing | escape }}"{% endif %}{% endif %}>
     <a id="skip-to-content" href="#content" data-i18n="skip">Vai al contenuto</a>
 
     {% if kind != "doc" %}

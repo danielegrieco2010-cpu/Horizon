@@ -75,13 +75,16 @@ jobs:
         with:
           model: ${{ steps.config.outputs.model }}
 
-      - name: Fetch recent editions (to skip news already published)
+      - name: Fetch recent editions (to skip news already published and to search past ones)
         if: steps.today.outputs.done != 'true'
         run: |
-          mkdir -p data/published
+          mkdir -p data/published data/summaries
           git fetch --depth=1 origin gh-pages
           for post in $(git ls-tree --name-only FETCH_HEAD _posts/ | grep -- '-summary-it' | sort | tail -61); do
-            git show "FETCH_HEAD:$post" > "data/published/${post#_posts/}"
+            name=${post#_posts/}
+            git show "FETCH_HEAD:$post" > "data/published/$name"
+            # history_search reads horizon-<date>-*.md
+            cp "data/published/$name" "data/summaries/horizon-${name%%-summary-*}-${name#*-summary-}"
           done
 
       - name: Run Horizon
@@ -90,6 +93,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HORIZON_EDITION: ${{ steps.today.outputs.slot }}
           HORIZON_DATE: ${{ steps.today.outputs.day }}
+          HORIZON_TIMEZONE: Europe/Rome
         run: |
           uv sync --locked
           cp data/config.github.json data/config.json

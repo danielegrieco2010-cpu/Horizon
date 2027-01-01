@@ -2,6 +2,7 @@ import asyncio
 import json
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,7 +11,9 @@ import pytest
 from src.ai.enricher import ContentEnricher
 from src.ai.localization import get_labels
 from src.ai.summarizer import DailySummarizer
-from src.models import ContentArtifact, ContentBlock
+from src.models import ContentArtifact, ContentBlock, HackerNewsConfig
+from src.scrapers.collector import FetchReport, SourceFetchOutcome
+from src.scrapers.hackernews import HackerNewsScraper
 from src.ai.prompting.enrichment import artifact_language_suffix
 from src.services.pages import save_pages_post, style_metadata_line
 from src.processing.deduplication import drop_published
@@ -105,3 +108,41 @@ def test_post_keeps_the_marks_the_site_script_reads(lang, tmp_path, monkeypatch)
     assert "\n{: .source-line}" in post and " \u00b7 " in post
     assert "**\u300c" in post
     assert "\n{: .tag-line}" in post
+
+
+def test_hacker_news_link_story_carries_the_article():
+    story = {"type": "story", "id": 1, "score": 500, "time": 2_000_000_000, "title": "T", "url": "https://example.com/a"}
+
+    class Extractors:
+        def get(self, name):
+            return self if name == "trafilatura" else None
+
+        async def extract(self, url, client):
+            return f"article at {url}"
+
+    scraper = HackerNewsScraper(HackerNewsConfig(content_extractor="trafilatura"), None, Extractors())
+
+    async def fetch_story(story_id):
+        return story
+
+    scraper._fetch_story = fetch_story
+    (item,) = asyncio.run(scraper._fetch_story_item(1, datetime(2020, 1, 1, tzinfo=timezone.utc)))
+
+    assert item.content == "article at https://example.com/a"
+
+
+def test_source_times_follow_the_configured_zone_and_missing_sources_are_named(tmp_path, monkeypatch):
+    monkeypatch.setenv("HORIZON_TIMEZONE", "Europe/Rome")
+    monkeypatch.chdir(tmp_path)
+    item = _make_item(1)  # published 2026-04-25 08:00 UTC
+    item.processing.artifacts["it"] = item.processing.artifacts["en"]
+    summarizer = DailySummarizer()
+    body = summarizer.render_view(summarizer.build_view([item], "it"), "2027-01-01", 1)
+
+    assert "25/04, 10:00" in body and "UTC" not in body
+    post = save_pages_post(body, "2027-01-01", "it", ["CNBC Finance", "zaihuapd"]).read_text(encoding="utf-8")
+    assert 'missing: "CNBC Finance, zaihuapd"\n' in post
+
+    report = FetchReport([SourceFetchOutcome("RSS Feeds", "partial_failure", failures={"CNBC": "x", "Blog/entry:2": "y"}),
+                          SourceFetchOutcome("Telegram", "failure"), SourceFetchOutcome("Hacker News", "partial_failure", failures={"story:1": "z"})])
+    assert report.unreached == ["CNBC", "Telegram"]

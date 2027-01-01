@@ -1,11 +1,13 @@
 """Daily summary generation — pure programmatic rendering."""
 
 import html
+import os
 import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Dict, List, Optional
+from zoneinfo import ZoneInfo
 
 from .localization import (  # noqa: F401  (LABELS re-exported)
     LABELS, block_lead, get_labels, isolate, isolate_ltr, locale_keys, normalize_language,
@@ -356,7 +358,10 @@ class DailySummarizer:
         if len(names) > 1:
             source_parts.append(_markdown_text("⭐ " + ", ".join(names), language))
         if item.published_at:
-            source_parts.append(labels["published_at"].format(dt=item.published_at))
+            published = item.published_at
+            if zone := os.environ.get("HORIZON_TIMEZONE"):
+                published = published.astimezone(ZoneInfo(zone))
+            source_parts.append(labels["published_at"].format(dt=published))
         source_line = " \u00b7 ".join(source_parts)  # ·
 
         discussion_url = meta.get("discussion_url")

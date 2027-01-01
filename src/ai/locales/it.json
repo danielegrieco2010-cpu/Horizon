@@ -16,7 +16,7 @@
     "card_digest_label": "Riassunto",
     "card_read_text": "Leggi il riassunto completo",
     "item_position": "Notizia {index}/{total}",
-    "published_at": "{dt:%d/%m, %H:%M} UTC",
+    "published_at": "{dt:%d/%m, %H:%M}",
     "collapsible_empty": "Analizzate {total} notizie, ma nessuna ha raggiunto la soglia di importanza.",
     "collapsible_details": "Apri i pannelli qui sotto per leggere il riassunto completo in Feishu/Lark.",
     "title_daily": "Horizon {date}: riassunto del giorno",

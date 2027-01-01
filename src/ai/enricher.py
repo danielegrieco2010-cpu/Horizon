@@ -320,6 +320,7 @@ class ContentEnricher:
                     current_item=item,
                 )
             )
+            self.console.print(f"   {request.tool}: {len(results[-1].results)} results for {item.id}", markup=False)
         return results
 
     @staticmethod

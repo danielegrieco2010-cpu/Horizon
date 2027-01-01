@@ -376,6 +376,7 @@ class HackerNewsConfig(BaseModel):
     min_score: int = 100
     category: Optional[str] = None
     profile: ProfileRoute = None
+    content_extractor: Optional[str] = None
 
 
 class ExtractorType(str, Enum):

@@ -144,6 +144,7 @@ class HorizonOrchestrator:
             published = await self.publisher.publish(
                 selected.items,
                 total_fetched=report.total_fetched,
+                missing=report.unreached,
                 date=started_at.date().isoformat(),
             )
             summary.publication(published)

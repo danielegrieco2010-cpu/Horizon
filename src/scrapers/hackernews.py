@@ -17,8 +17,9 @@ TOP_COMMENTS_LIMIT = 5
 class HackerNewsScraper(BaseScraper):
     """Scraper for Hacker News stories with top comments."""
 
-    def __init__(self, config: HackerNewsConfig, http_client: httpx.AsyncClient):
+    def __init__(self, config: HackerNewsConfig, http_client: httpx.AsyncClient, extractors=None):
         super().__init__(config.model_dump(), http_client)
+        self._extractors = extractors
         self.base_url = "https://hacker-news.firebaseio.com/v0"
 
     async def fetch(self, since: datetime) -> FetchResult:
@@ -52,7 +53,12 @@ class HackerNewsScraper(BaseScraper):
         if datetime.fromtimestamp(story["time"], tz=timezone.utc) < since:
             return []
         comments = await self._fetch_comments(story.get("kids", [])[:TOP_COMMENTS_LIMIT])
-        return [self._parse_story(story, comments)]
+        item = self._parse_story(story, comments)
+        # A link story carries no text: without the article the model only has title and comments.
+        extractor = self._extractors and self._extractors.get(self.config.get("content_extractor") or "")
+        if extractor and story.get("url"):
+            item.content = await extractor.extract(story["url"], self.client) or item.content
+        return [item]
 
     async def _fetch_story(self, story_id: int) -> Optional[dict]:
         response = await self.client.get(f"{self.base_url}/item/{story_id}.json")

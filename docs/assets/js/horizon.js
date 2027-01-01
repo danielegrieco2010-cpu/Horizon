@@ -9,7 +9,7 @@
       last: 'Ultima edizione', news: function (n) { return n === 1 ? '1 notizia' : n + ' notizie'; },
       read: function (n) { return n + ' notizie lette'; }, soon: 'in arrivo', yesterday: 'Ieri',
       editions: 'Edizioni di oggi', past: 'Giorni passati', empty: 'Ancora nessuna edizione',
-      open: 'Apri la fonte', score: 'voto', only: 'Questa edizione è disponibile solo in italiano.'
+      open: 'Apri la fonte', score: 'voto', missing: 'Fonti non raggiunte: ', only: 'Questa edizione è disponibile solo in italiano.'
     },
     en: {
       locale: 'en-GB', skip: 'Skip to content', docs: 'Documentation', credit: 'Based on',
@@ -18,7 +18,7 @@
       last: 'Latest edition', news: function (n) { return n === 1 ? '1 story' : n + ' stories'; },
       read: function (n) { return n + ' stories read'; }, soon: 'coming', yesterday: 'Yesterday',
       editions: 'Today\'s editions', past: 'Earlier days', empty: 'No editions yet',
-      open: 'Open source', score: 'score', only: 'This edition is only available in Italian.'
+      open: 'Open source', score: 'score', missing: 'Sources not reached: ', only: 'This edition is only available in Italian.'
     }
   };
   var SLOTS = ['08', '12', '20'];
@@ -230,6 +230,7 @@
     document.getElementById('edition-date').textContent = formatDay(data.day, t, { weekday: 'long', day: 'numeric', month: 'long' });
     buildArticles(main, t);
     noteMissing(savedLang()); // after the rebuild, which keeps only the articles
+    if (data.missing) main.appendChild(el('p', { class: 'only' }, t.missing + data.missing));
     cloud(document.getElementById('cloud'), 9000, 0.5, 0.36, 96, [262, 278, 215], 1.8, 7);
   }
 

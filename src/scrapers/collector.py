@@ -80,6 +80,12 @@ class FetchReport:
         return [o.source_name for o in self.outcomes if o.status in {"failure", "partial_failure"}]
 
     @property
+    def unreached(self) -> list[str]:
+        """Names of sources that gave nothing; single stories and entries (with a ":") do not count."""
+        return [name for o in self.outcomes
+                for name in ([o.source_name] if o.status == "failure" else o.failures) if ":" not in name]
+
+    @property
     def failed_count(self) -> int:
         return len(self.sources_with_errors)
 
@@ -152,7 +158,7 @@ class SourceCollector:
                 case SourceType.GITHUB:
                     yield "GitHub", GitHubScraper(source, client)
                 case SourceType.HACKERNEWS:
-                    yield "Hacker News", HackerNewsScraper(source, client)
+                    yield "Hacker News", HackerNewsScraper(source, client, ExtractorRegistry(self.config.extractors))
                 case SourceType.RSS:
                     yield "RSS Feeds", RSSScraper(source, client, ExtractorRegistry(self.config.extractors))
                 case SourceType.REDDIT:

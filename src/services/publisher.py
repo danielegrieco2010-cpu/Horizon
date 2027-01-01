@@ -77,7 +77,9 @@ class DigestPublisher:
             self.console.print(f"{self.icons['email']} Checking for new email subscriptions...")
             self.email.check_subscriptions(self.storage)
 
-    async def publish(self, items: list[ContentItem], *, total_fetched: int, date: str) -> list[PublishedDigest]:
+    async def publish(
+        self, items: list[ContentItem], *, total_fetched: int, date: str, missing: list[str] | None = None,
+    ) -> list[PublishedDigest]:
         published = []
         for lang in self.languages:
             localized = localized_items(items, lang)
@@ -88,7 +90,7 @@ class DigestPublisher:
             if self.local_profile:
                 published.append(PublishedDigest(lang, pages_saved=None))
                 continue
-            digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched))
+            digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched, missing))
             published.append(digest)
 
             if self.email:
@@ -112,12 +114,12 @@ class DigestPublisher:
                 digest.deliveries["WeChat"] = DeliveryCount(int(result.sent), 0 if result.language_filtered else 1)
         return published
 
-    def _publish_pages(self, view: DailySummaryView, date: str, total_fetched: int) -> bool:
+    def _publish_pages(self, view: DailySummaryView, date: str, total_fetched: int, missing: list[str] | None = None) -> bool:
         # The local archive is required, but a failed Pages copy must not block delivery.
         lang = view.language
         try:
             summary = self.summarizer.render_view(view, date, total_fetched, style_line=style_metadata_line)
-            path = save_pages_post(summary, date, lang)
+            path = save_pages_post(summary, date, lang, missing)
         except (OSError, ValueError) as exc:
             self.console.print(
                 f"{self.icons['warning']} Failed to copy {lang.upper()} summary to docs/: {exc}\n",

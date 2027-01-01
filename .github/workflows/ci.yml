@@ -47,5 +47,14 @@ jobs:
       - name: Run tests
         run: uv run --locked --extra dev pytest
 
+      - name: Test the site in a browser
+        if: matrix.python-version == '3.12'
+        # "python -m" so the --with packages are seen; the import fails loudly instead of the test skipping.
+        run: |
+          run="uv run --locked --extra dev --with playwright --with python-liquid==3.0.0 python"
+          $run -c "import liquid"
+          $run -m playwright install --with-deps chromium
+          $run -m pytest -v tests/test_site_browser.py
+
       - name: Build source distribution and wheel
         run: uv build

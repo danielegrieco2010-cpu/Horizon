@@ -1,6 +1,7 @@
 """Write a daily digest as a Jekyll post for GitHub Pages."""
 
 import html
+import json
 import os
 import re
 from pathlib import Path
@@ -45,7 +46,7 @@ def post_name(date: str, lang: str) -> str:
     return f"{date}-summary-{lang}" + (f"-{edition}" if edition else "") + ".md"
 
 
-def save_pages_post(summary: str, date: str, lang: str) -> Path:
+def save_pages_post(summary: str, date: str, lang: str, missing: list[str] | None = None) -> Path:
     posts = Path("docs/_posts")
     posts.mkdir(parents=True, exist_ok=True)
     date = os.environ.get("HORIZON_DATE") or date  # the Italian day the edition belongs to
@@ -56,6 +57,7 @@ def save_pages_post(summary: str, date: str, lang: str) -> Path:
         "layout: default\n"
         f'title: "{_TITLES.get(lang, "Horizon Summary")}: {date} ({lang.upper()})"\n'
         + (f'date: {date} {edition}:00:00\nedition: "{"ore " if lang == "it" else ""}{edition}:00"\n' if edition else f"date: {date}\n") +
+        (f"missing: {json.dumps(', '.join(missing), ensure_ascii=False)}\n" if missing else "") +
         f'lang: "{lang}"\n'  # The quotes stop YAML from reading Norwegian "no" as false.
         "---\n\n"
     )
