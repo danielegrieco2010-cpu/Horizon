@@ -61,14 +61,31 @@ jobs:
         with:
           model: ${{ steps.config.outputs.model }}
 
+      - name: Fetch recent editions (to skip news already published)
+        if: steps.today.outputs.done != 'true'
+        run: |
+          mkdir -p data/published
+          git fetch --depth=1 origin gh-pages
+          for post in $(git ls-tree --name-only FETCH_HEAD _posts/ | grep -- '-summary-it.md$' | sort | tail -4); do
+            git show "FETCH_HEAD:$post" > "data/published/${post#_posts/}"
+          done
+
       - name: Run Horizon
         if: steps.today.outputs.done != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          uv sync
+          uv sync --locked
           cp data/config.github.json data/config.json
           uv run horizon --hours 24 || { sleep 300; uv run horizon --hours 24; }
+
+      - name: Discard an edition without news
+        # The last good edition stays online and a later run tries again.
+        if: steps.today.outputs.done != 'true'
+        run: |
+          for post in docs/_posts/*.md; do
+            if [ -f "$post" ] && ! grep -q '^### .*⭐️' "$post"; then rm "$post"; fi
+          done
 
       - name: Prepare the site
         id: site
@@ -89,6 +106,8 @@ jobs:
     needs: daily-summary
     if: needs.daily-summary.outputs.new == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: gh-pages
     permissions:
       contents: write  # publish to gh-pages
     steps:

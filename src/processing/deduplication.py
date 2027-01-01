@@ -2,11 +2,14 @@
 
 from collections import defaultdict
 from collections.abc import Callable
+import html
+from pathlib import Path
 import re
 from urllib.parse import unquote_plus, urlsplit
 
 from rich.markup import escape
 
+from ..common.links import encode_digest_url
 from ..models import ContentItem, profile_route_key
 from ..scrapers.base import URL_IS_FALLBACK_KEY
 from .content import comment_identity, github_stargazers
@@ -124,6 +127,20 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
         merged.append(primary)
 
     return merged
+
+
+_PUBLISHED_HEADING = re.compile(r"^#{2,3} \[.*\]\((https?://[^)\s]+)\) \u2b50", re.MULTILINE)
+
+
+def drop_published(items: list[ContentItem], directory: Path, today: str, editions: int = 3) -> list[ContentItem]:
+    """Drop items linked by a headline of the last editions (Pages posts copied into ``directory``)."""
+    posts = sorted(p for p in directory.glob("*.md") if not p.name.startswith(today))[-editions:]
+    seen = {
+        deduplication_url_key(html.unescape(url))
+        for post in posts
+        for url in _PUBLISHED_HEADING.findall(post.read_text(encoding="utf-8"))
+    }
+    return [item for item in items if deduplication_url_key(encode_digest_url(str(item.url))) not in seen]
 
 
 def format_topic_items(items: list[ContentItem]) -> str:

@@ -187,7 +187,15 @@ class HorizonOrchestrator:
                 f"{self.icons['merge']} Merged {duplicate_count} cross-source duplicates "
                 f"→ {len(merged)} unique items\n"
             )
-        return report, merged
+        fresh = merged
+        if data_dir := getattr(self.storage, "data_dir", None):  # integrations may pass a minimal storage
+            today = datetime.now(timezone.utc).date().isoformat()
+            fresh = deduplication.drop_published(merged, data_dir / "published", today)
+        if len(fresh) < len(merged):
+            self.console.print(
+                f"{self.icons['cleanup']} Skipped {len(merged) - len(fresh)} items already published\n"
+            )
+        return report, fresh
 
     def merge_cross_source_duplicates(self, items: List[ContentItem]) -> List[ContentItem]:
         """Merge same-URL items using the same content policy as topic dedup."""

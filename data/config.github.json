@@ -1,7 +1,7 @@
 {
   "ai": {
     "provider": "ollama",
-    "model": "qwen3.5:4b",
+    "model": "gemma4:e4b-it-qat",
     "temperature": 0.2,
     "max_tokens": 4096,
     "throttle_sec": 0,

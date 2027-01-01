@@ -409,7 +409,8 @@ class OpenAIClient(_OpenAIChatClient):
         if base_url:
             kwargs["base_url"] = base_url
         if config.provider == AIProvider.OLLAMA:
-            kwargs.update(timeout=1800.0, max_retries=1)
+            # CPU answers take minutes; callers already retry, so the SDK must not retry on top.
+            kwargs.update(timeout=900.0, max_retries=0)
         super().__init__(config, AsyncOpenAI(**kwargs))
 
     @classmethod

@@ -19,7 +19,7 @@ async function respond(request) {
     // no-cache: revalidate instead of trusting GitHub Pages' 10-minute browser cache.
     const response = await fetch(request.url, { cache: 'no-cache', mode: request.mode === 'navigate' ? 'same-origin' : request.mode });
     if (response.redirected && request.mode === 'navigate') return Response.redirect(response.url);
-    if (response.ok || response.type === 'opaque') await cache.put(request, response.clone());
+    if (response.ok || response.type === 'opaque') await cache.put(request, response.clone()).catch(() => {});
     // A server error must not hide the last good copy.
     if (response.status >= 500) return (await cache.match(request)) || response;
     return response;
