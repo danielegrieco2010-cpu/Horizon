@@ -1,5 +1,0 @@
----
-layout: null
-month: "2027-01"
----
-{% include language-index.json %}
