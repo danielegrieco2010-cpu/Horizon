@@ -219,13 +219,21 @@ class ContentEnricher:
 
         artifacts = {}
         for language in self.languages:
-            generated = await self._complete_model(
-                GeneratedArtifact,
-                system=system,
-                user=prefix + artifact_language_suffix(language),
-                error_message="Invalid enrichment artifact",
-                validator=validate,
-            )
+            try:
+                generated = await self._complete_model(
+                    GeneratedArtifact,
+                    system=system,
+                    user=prefix + artifact_language_suffix(language),
+                    error_message="Invalid enrichment artifact",
+                    validator=validate,
+                )
+            except AIProviderUnavailableError:
+                raise
+            except Exception as exc:
+                if not artifacts:
+                    raise
+                logger.warning("No %s version of item %s: %s", language, item.id, exc)
+                continue
             artifacts[language] = self._localized_artifact(
                 generated, profile, language, sources
             )

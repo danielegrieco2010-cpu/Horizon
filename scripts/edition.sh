@@ -19,5 +19,9 @@ if [[ -n $cron ]]; then
     2) [[ $slot != 12 ]] || skip=true ;;
   esac
 fi
+# A scheduled evening run delayed past midnight still belongs to the day before.
+back=0
+if [[ -n $cron && $slot == 20 ]] && ((now < 17)); then back=1; fi
 echo "slot=$slot"
+echo "back=$back"
 echo "done=$skip"

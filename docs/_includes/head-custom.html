@@ -1,10 +1,10 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌅</text></svg>">
 <link rel="shortcut icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌅</text></svg>">
 <link rel="alternate" type="application/rss+xml" title="Horizon Daily RSS (All)" href="{{ '/feed.xml' | relative_url }}">
-{% for lang in site.data.languages %}{% if lang.feed %}<link rel="alternate" type="application/atom+xml" title="Horizon Daily RSS ({{ lang.code | upcase }})" href="{{ lang.feed | relative_url }}">
-{% endif %}{% endfor %}
-{% if page.lang and page.date %}{% for twin in site.posts %}{% if twin.date == page.date and twin.lang != page.lang %}<link rel="alternate" hreflang="{{ twin.lang }}" href="{{ twin.url | relative_url }}">
-{% endif %}{% endfor %}{% endif %}
+<link rel="alternate" type="application/atom+xml" title="Horizon (italiano)" href="{{ '/feed-it.xml' | relative_url }}">
+<link rel="alternate" type="application/atom+xml" title="Horizon (English)" href="{{ '/feed-en.xml' | relative_url }}">
+{% if page.lang and page.date %}{% assign other = "en" %}{% if page.lang == "en" %}{% assign other = "it" %}{% endif %}{% assign mine = "summary-" | append: page.lang %}{% assign theirs = "summary-" | append: other %}{% assign twin_url = page.url | replace: mine, theirs %}{% assign twins = site.posts | where: "url", twin_url %}{% for twin in twins %}<link rel="alternate" hreflang="{{ twin.lang }}" href="{{ twin.url | relative_url }}">
+{% endfor %}{% endif %}
 <link rel="manifest" href="{{ '/manifest.webmanifest' | relative_url }}">
 <link rel="apple-touch-icon" href="{{ '/assets/icons/apple-touch-icon.png' | relative_url }}">
 <meta name="mobile-web-app-capable" content="yes">

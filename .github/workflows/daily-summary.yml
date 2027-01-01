@@ -51,7 +51,9 @@ jobs:
         run: |
           plan=$(bash scripts/edition.sh "$CRON" "$EDIZIONI" "$(TZ=Europe/Rome date +%H)")
           echo "$plan" | tee -a "$GITHUB_OUTPUT"
-          post="_posts/$(date +%F)-summary-it-$(sed -n 's/^slot=//p' <<<"$plan").md"
+          day=$(TZ=Europe/Rome date -d "$(sed -n 's/^back=//p' <<<"$plan") day ago" +%F)
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          post="_posts/$day-summary-it-$(sed -n 's/^slot=//p' <<<"$plan").md"
           if [ "$FORCE" != "true" ] && git fetch --depth=1 origin gh-pages && git cat-file -e "FETCH_HEAD:$post"; then
             echo "done=true" >> "$GITHUB_OUTPUT"
           fi
@@ -78,7 +80,7 @@ jobs:
         run: |
           mkdir -p data/published
           git fetch --depth=1 origin gh-pages
-          for post in $(git ls-tree --name-only FETCH_HEAD _posts/ | grep -- '-summary-it' | sort | tail -10); do
+          for post in $(git ls-tree --name-only FETCH_HEAD _posts/ | grep -- '-summary-it' | sort | tail -61); do
             git show "FETCH_HEAD:$post" > "data/published/${post#_posts/}"
           done
 
@@ -87,6 +89,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           HORIZON_EDITION: ${{ steps.today.outputs.slot }}
+          HORIZON_DATE: ${{ steps.today.outputs.day }}
         run: |
           uv sync --locked
           cp data/config.github.json data/config.json
@@ -103,8 +106,11 @@ jobs:
       - name: Prepare the site
         id: site
         if: steps.today.outputs.done != 'true' && hashFiles('docs/_posts/*.md') != ''
+        env:
+          EDIZIONI: ${{ vars.EDIZIONI }}
         run: |
-          bash scripts/pages-language-index.sh --include-published
+          mkdir -p docs/_data
+          echo "count: ${EDIZIONI:-3}" > docs/_data/editions.yml
           echo "new=true" >> "$GITHUB_OUTPUT"
 
       - name: Hand the site to the publishing job

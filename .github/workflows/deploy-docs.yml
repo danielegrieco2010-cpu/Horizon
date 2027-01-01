@@ -3,7 +3,7 @@ name: Deploy Docs
 on:
   push:
     branches: [main]
-    paths: ['docs/**', 'skills/horizon/**', 'LICENSE', 'scripts/pages-language-index.sh', '.github/workflows/deploy-docs.yml']
+    paths: ['docs/**', 'skills/horizon/**', 'LICENSE', '.github/workflows/deploy-docs.yml']
   workflow_dispatch:
 
 concurrency:
@@ -27,8 +27,12 @@ jobs:
           git archive --format=zip --prefix=horizon/ --add-file=LICENSE \
             --output=docs/downloads/horizon-skill.zip HEAD:skills/horizon
 
-      - name: Prepare monthly language indexes
-        run: bash scripts/pages-language-index.sh --include-published
+      - name: Tell the site how many editions a day there are
+        env:
+          EDIZIONI: ${{ vars.EDIZIONI }}
+        run: |
+          mkdir -p docs/_data
+          echo "count: ${EDIZIONI:-3}" > docs/_data/editions.yml
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4

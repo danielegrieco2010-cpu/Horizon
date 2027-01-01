@@ -22,6 +22,8 @@
     }
   };
   var SLOTS = ['08', '12', '20'];
+  // which of them are built, by the EDIZIONI setting
+  var BUILT = { 1: ['08'], 2: ['08', '20'], 3: SLOTS };
 
   function savedLang() {
     try { return localStorage.getItem('horizon-lang') === 'en' ? 'en' : 'it'; } catch (e) { return 'it'; }
@@ -122,7 +124,8 @@
       if (total) head.appendChild(el('p', { class: 'small' }, t.read(total)));
 
       var orbs = el('nav', { class: 'orbs', 'aria-label': t.editions });
-      SLOTS.forEach(function (slot) {
+      var built = BUILT[root.dataset.editions] || SLOTS;
+      SLOTS.filter(function (slot) { return today[slot] || built.indexOf(slot) >= 0; }).forEach(function (slot) {
         var post = today[slot];
         var coming = !post && newest === now.day && now.hour < Number(slot);
         var orb = post ? el('a', { href: post.url, class: 'orb' + (slot === latest ? ' on' : '') }) : el('span', { class: 'orb off' });
@@ -213,15 +216,20 @@
   function renderEdition() {
     var lang = document.documentElement.lang === 'en' ? 'en' : 'it', t = TEXT[lang];
     var main = document.getElementById('content'), data = document.body.dataset, slot = slotOf(data.hour);
+    function twinOf(code) { return document.querySelector('link[rel="alternate"][hreflang="' + code + '"]'); }
+    function noteMissing(code) {
+      if (code !== lang && !twinOf(code) && !main.querySelector('.only')) main.prepend(el('p', { class: 'only', role: 'status' }, TEXT[code].only));
+    }
     setChrome(lang, function (picked) {
-      var twin = document.querySelector('link[rel="alternate"][hreflang="' + picked + '"]');
+      var twin = twinOf(picked);
       if (picked === lang) return;
-      if (twin) { location.replace(twin.getAttribute('href')); return; }
-      if (!main.querySelector('.only')) main.prepend(el('p', { class: 'only', role: 'status' }, TEXT[picked].only));
+      if (twin) location.replace(twin.getAttribute('href'));
+      else noteMissing(picked);
     });
     document.getElementById('edition-name').textContent = t.name[slot];
     document.getElementById('edition-date').textContent = formatDay(data.day, t, { weekday: 'long', day: 'numeric', month: 'long' });
     buildArticles(main, t);
+    noteMissing(savedLang()); // after the rebuild, which keeps only the articles
     cloud(document.getElementById('cloud'), 9000, 0.5, 0.36, 96, [262, 278, 215], 1.8, 7);
   }
 

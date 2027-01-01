@@ -41,12 +41,14 @@ def _pages_post_body(content: str, language: str) -> str:
 def post_name(date: str, lang: str) -> str:
     """File name of a Pages post; ``HORIZON_EDITION`` (an hour) allows several editions a day."""
     edition = os.environ.get("HORIZON_EDITION")
+    date = os.environ.get("HORIZON_DATE") or date
     return f"{date}-summary-{lang}" + (f"-{edition}" if edition else "") + ".md"
 
 
 def save_pages_post(summary: str, date: str, lang: str) -> Path:
     posts = Path("docs/_posts")
     posts.mkdir(parents=True, exist_ok=True)
+    date = os.environ.get("HORIZON_DATE") or date  # the Italian day the edition belongs to
     path = safe_output_path(posts, post_name(date, lang))
     edition = os.environ.get("HORIZON_EDITION")
     front_matter = (

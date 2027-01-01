@@ -1,13 +1,21 @@
+import asyncio
+import json
+import re
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from src.ai.enricher import ContentEnricher
 from src.ai.localization import get_labels
+from src.ai.summarizer import DailySummarizer
+from src.models import ContentArtifact, ContentBlock
 from src.ai.prompting.enrichment import artifact_language_suffix
-from src.services.pages import save_pages_post
+from src.services.pages import save_pages_post, style_metadata_line
 from src.processing.deduplication import drop_published
+from tests.test_enricher import PROFILES, FakeTools, make_item
+from tests.test_summarizer import _make_item
 
 
 def test_italian_labels_prompt_and_post_title(tmp_path, monkeypatch):
@@ -39,18 +47,61 @@ def test_each_edition_of_a_day_gets_its_own_post(tmp_path, monkeypatch):
         assert f'date: 2027-01-01 {hour}:00:00\nedition: "ore {hour}:00"\n' in post.read_text(encoding="utf-8")
         english = save_pages_post("x", "2027-01-01", "en").read_text(encoding="utf-8")
         assert f'edition: "{hour}:00"\n' in english
+    monkeypatch.setenv("HORIZON_DATE", "2026-12-31")
+    late = save_pages_post("x", "2027-01-01", "it")
+    assert late.name == "2026-12-31-summary-it-20.md" and "date: 2026-12-31 20:00:00" in late.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("cron, per_day, now, expected", [
-    ("7 5 * * *", "3", "07", "slot=08 done=false"),
-    ("37 10 * * *", "3", "11", "slot=12 done=false"),
-    ("7 9 * * *", "2", "09", "slot=12 done=true"),
-    ("7 17 * * *", "2", "17", "slot=20 done=false"),
-    ("37 18 * * *", "1", "19", "slot=20 done=true"),
-    ("7 5 * * *", "", "09", "slot=08 done=false"),  # unset variable: three editions
-    ("", "1", "13", "slot=12 done=false"),  # manual runs are never skipped
+    ("7 5 * * *", "3", "07", "slot=08 back=0 done=false"),
+    ("37 10 * * *", "3", "11", "slot=12 back=0 done=false"),
+    ("7 9 * * *", "2", "09", "slot=12 back=0 done=true"),
+    ("7 17 * * *", "2", "17", "slot=20 back=0 done=false"),
+    ("37 18 * * *", "1", "19", "slot=20 back=0 done=true"),
+    ("7 5 * * *", "", "09", "slot=08 back=0 done=false"),  # unset variable: three editions
+    ("", "1", "13", "slot=12 back=0 done=false"),  # manual runs are never skipped
+    ("37 18 * * *", "2", "01", "slot=20 back=1 done=false"),  # started after midnight
 ])
 def test_edition_plan(cron, per_day, now, expected):
     script = Path(__file__).parents[1] / "scripts" / "edition.sh"
     out = subprocess.run(["bash", str(script), cron, per_day, now], capture_output=True, text=True, check=True).stdout
     assert " ".join(out.split()) == expected
+
+
+def test_failed_translation_keeps_the_language_already_written():
+    good = json.dumps({"title": "Titolo", "blocks": [
+        {"id": "summary", "title": "Notizia", "content": "Testo"},
+        {"id": "background", "title": "Contesto", "content": "Testo"},
+    ]})
+    replies = iter([json.dumps({"tool_requests": []}), good, "not json", "not json"])
+
+    async def complete(**kwargs):
+        return next(replies)
+
+    item = make_item()
+    enricher = ContentEnricher(SimpleNamespace(complete=complete), PROFILES, ["it", "en"], tools=FakeTools())
+    asyncio.run(enricher._enrich_item(item))
+
+    assert list(item.processing.artifacts) == ["it"]
+
+
+@pytest.mark.parametrize("lang", ["it", "en"])
+def test_post_keeps_the_marks_the_site_script_reads(lang, tmp_path, monkeypatch):
+    """docs/assets/js/horizon.js and docs/index.md rebuild the page from these."""
+    item = _make_item(1)
+    item.processing.artifacts[lang] = ContentArtifact(language=lang, title="Title", blocks=[
+        ContentBlock(id="summary", title="Summary", content="Body", primary=True),
+        ContentBlock(id="background", title="Background", content="More"),
+    ])
+    summarizer = DailySummarizer()
+    body = summarizer.render_view(summarizer.build_view([item], lang), "2027-01-01", 40, style_line=style_metadata_line)
+    monkeypatch.chdir(tmp_path)
+    post = save_pages_post(body, "2027-01-01", lang).read_text(encoding="utf-8")
+
+    quote = next(line for line in post.splitlines() if line.startswith("> "))
+    assert re.search(r"\d+", quote).group() == "40"  # home: stories read
+    assert '<a id="item-' in post
+    assert re.search("^### \\[.+\\]\\(https://.+\\) \u2b50\ufe0f [\\d.]+/10$", post, re.M)
+    assert "\n{: .source-line}" in post and " \u00b7 " in post
+    assert "**\u300c" in post
+    assert "\n{: .tag-line}" in post

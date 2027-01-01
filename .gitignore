@@ -49,7 +49,6 @@ data/x_cookies_*.json
 data/wechat_session.json
 
 docs/_posts/*.md
-docs/lang-index/
 
 # Logs
 logs/*.log
