@@ -69,6 +69,11 @@ def deduplication_url_key(url: str) -> tuple[str, str, str, str, int | None, str
     )
 
 
+def is_trending(item: ContentItem) -> bool:
+    """A repository from the GitHub Trending chart: a ranking entry, not news."""
+    return item.id.startswith("github:trending:")
+
+
 def merge_content(primary: ContentItem, dup: ContentItem) -> None:
     """Append distinct source text and typed comments to their respective fields."""
     main = (primary.content or "").strip()
@@ -105,8 +110,9 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
 
         primary = max(
             copies,
-            key=lambda item: len(item.content or "")
-            + sum(len(comment.text) for comment in item.comments),
+            # A story about a trending repository stays a story.
+            key=lambda item: (not is_trending(item), len(item.content or "")
+            + sum(len(comment.text) for comment in item.comments)),
         )
         for item in copies:
             if item is primary:
@@ -130,15 +136,17 @@ def merge_cross_source_duplicates(items: list[ContentItem]) -> list[ContentItem]
 
 
 _PUBLISHED_HEADING = re.compile(r"^#{2,3} \[.*\]\((https?://[^)\s]+)\) \u2b50", re.MULTILINE)
+_PUBLISHED_REPO = re.compile(r'^<a id="repo-of-day"></a>.*? · \[.*\]\((https?://[^)\s]+)\)', re.MULTILINE)
 
 
 def drop_published(items: list[ContentItem], directory: Path, current: str, editions: int = 60) -> list[ContentItem]:
-    """Drop items linked by a headline of the last editions (Pages posts copied into ``directory``)."""
+    """Drop items linked by a headline or repository box of the last editions (Pages posts copied into ``directory``)."""
     posts = sorted(p for p in directory.glob("*.md") if p.name != current)[-editions:]
     seen = {
         deduplication_url_key(html.unescape(url))
         for post in posts
-        for url in _PUBLISHED_HEADING.findall(post.read_text(encoding="utf-8"))
+        for text in [post.read_text(encoding="utf-8")]
+        for url in _PUBLISHED_HEADING.findall(text) + _PUBLISHED_REPO.findall(text)
     }
     return [item for item in items if deduplication_url_key(encode_digest_url(str(item.url))) not in seen]
 

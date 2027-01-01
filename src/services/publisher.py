@@ -79,18 +79,19 @@ class DigestPublisher:
 
     async def publish(
         self, items: list[ContentItem], *, total_fetched: int, date: str, missing: list[str] | None = None,
+        repo: ContentItem | None = None,
     ) -> list[PublishedDigest]:
         published = []
         for lang in self.languages:
             localized = localized_items(items, lang)
             view = self.summarizer.build_view(localized, lang)
-            summary = self.summarizer.render_view(view, date, total_fetched)
+            summary = self.summarizer.render_view(view, date, total_fetched, repo=repo)
             path = self.storage.save_daily_summary(date, summary, language=lang, profile=self.local_profile)
             self.console.print(f"{self.icons['save']} Saved {lang.upper()} summary to: {path}\n", markup=False)
             if self.local_profile:
                 published.append(PublishedDigest(lang, pages_saved=None))
                 continue
-            digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched, missing))
+            digest = PublishedDigest(lang, pages_saved=self._publish_pages(view, date, total_fetched, missing, repo))
             published.append(digest)
 
             if self.email:
@@ -114,11 +115,12 @@ class DigestPublisher:
                 digest.deliveries["WeChat"] = DeliveryCount(int(result.sent), 0 if result.language_filtered else 1)
         return published
 
-    def _publish_pages(self, view: DailySummaryView, date: str, total_fetched: int, missing: list[str] | None = None) -> bool:
+    def _publish_pages(self, view: DailySummaryView, date: str, total_fetched: int, missing: list[str] | None = None,
+                       repo: ContentItem | None = None) -> bool:
         # The local archive is required, but a failed Pages copy must not block delivery.
         lang = view.language
         try:
-            summary = self.summarizer.render_view(view, date, total_fetched, style_line=style_metadata_line)
+            summary = self.summarizer.render_view(view, date, total_fetched, style_line=style_metadata_line, repo=repo)
             path = save_pages_post(summary, date, lang, missing)
         except (OSError, ValueError) as exc:
             self.console.print(

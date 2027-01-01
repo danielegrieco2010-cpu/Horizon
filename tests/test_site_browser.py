@@ -23,6 +23,7 @@ sync_api = pytest.importorskip("playwright.sync_api")
 from src.ai.summarizer import DailySummarizer  # noqa: E402
 from src.models import ContentArtifact, ContentBlock  # noqa: E402
 from src.services.pages import save_pages_post, style_metadata_line  # noqa: E402
+from tests.test_reliable_text import _trending  # noqa: E402
 from tests.test_summarizer import _make_item  # noqa: E402
 
 DOCS = Path(__file__).parents[1] / "docs"
@@ -40,7 +41,8 @@ def _posts(tmp_path, monkeypatch):
             ContentBlock(id="summary", title="Summary", content="Body", primary=True)])
         monkeypatch.setenv("HORIZON_EDITION", hour)
         view = summarizer.build_view([item], lang)
-        text = save_pages_post(summarizer.render_view(view, day, 40, style_line=style_metadata_line), day, lang, missing)
+        text = save_pages_post(summarizer.render_view(view, day, 40, style_line=style_metadata_line,
+                                                     repo=_trending() if day == "2027-01-01" else None), day, lang, missing)
         body = text.read_text(encoding="utf-8").split("---\n", 2)[2].replace("{% raw %}", "").replace("{% endraw %}", "")
         posts.append({"date": datetime.fromisoformat(f"{day}T{hour}:00"), "lang": lang, "title": "Horizon",
                       "missing": ", ".join(missing), "url": f"/{day.replace('-', '/')}/summary-{lang}-{hour}.html",
@@ -107,6 +109,13 @@ def test_site_in_a_browser(tmp_path, monkeypatch):
         page.wait_for_url("**/summary-it-08.html")
         page.wait_for_selector("article a.open")
         assert "CNBC Finance" in page.locator(".only").inner_text()
+        # the repository box survives the rebuild, after the news, and is not counted as one
+        assert page.locator("article").count() == 1
+        box = page.locator("main .repo-day-line")
+        assert "Repo del giorno" in box.inner_text() and "12.345 stelle" in box.inner_text()
+        assert box.bounding_box()["y"] > page.locator("article").bounding_box()["y"]
+        if shot := os.environ.get("HORIZON_SCREENSHOT"):
+            page.screenshot(path=shot, full_page=True)
 
         page.evaluate("localStorage.setItem('horizon-lang', 'en')")
         page.goto(base + "2026/12/31/summary-it-20.html")

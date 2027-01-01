@@ -6,6 +6,8 @@
     "background": "Background",
     "discussion": "Discussion",
     "references": "References",
+    "repo_of_day": "Repo of the day",
+    "stars": "⭐ {total} stars",
     "tags": "Tags",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",

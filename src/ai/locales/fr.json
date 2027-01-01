@@ -7,6 +7,8 @@
     "background": "Contexte",
     "discussion": "Discussion",
     "references": "Références",
+    "repo_of_day": "Dépôt du jour",
+    "stars": "⭐ {total} étoiles",
     "tags": "Étiquettes",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",

@@ -61,7 +61,7 @@ def pipeline(tmp_path, monkeypatch):
     monkeypatch.setattr(orchestrator.collector, "fetch", AsyncMock(return_value=report))
     orchestrator.ai_client = AsyncMock()
     monkeypatch.setattr("src.ai.analyzer.ContentAnalyzer.analyze_batch", AsyncMock(return_value=items))
-    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=items)))
+    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=items, repo=None)))
     orchestrator.publisher.webhook = AsyncMock()
     orchestrator.publisher.webhook.send_daily_summary.return_value = [
         WebhookDeliveryResult(WebhookDeliveryStatus.SUCCESS)
@@ -252,7 +252,7 @@ def test_empty_selection_still_publishes_empty_digest(pipeline, monkeypatch):
     orchestrator, items = pipeline
     items[0].processing.analysis.score = 0
     items[1].processing.analysis.score = None
-    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=[])))
+    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=[], repo=None)))
     monkeypatch.setattr(orchestrator, "enrich_items", AsyncMock(return_value=EnrichmentBatchResult()))
 
     asyncio.run(orchestrator.run())
@@ -414,7 +414,7 @@ def test_published_pages_post_escapes_liquid_while_preserving_other_outputs(pipe
         blocks=[ContentBlock(id="summary", title="摘要", content="Summary body.", primary=True)],
         sources=[ArtifactSource(id="s1", title=f"Ref {payload}", url="https://example.com/ref")],
     )
-    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=[item])))
+    monkeypatch.setattr(orchestrator, "select_digest_items", AsyncMock(return_value=SimpleNamespace(items=[item], repo=None)))
     monkeypatch.setattr(orchestrator, "enrich_items", AsyncMock(return_value=EnrichmentBatchResult(succeeded_ids=[item.id])))
 
     asyncio.run(orchestrator.run())

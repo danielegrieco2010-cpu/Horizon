@@ -98,7 +98,7 @@ def test_enrichment_generates_blocks_and_validated_sources():
     }
     artifact, requests = run_enrichment(
         plan,
-        {"title": "新架構發佈", "blocks": [summary]},
+        {"title": "新架構發佈", "blocks": [background]},
         {"title": "新架構發佈", "blocks": [summary, background]},
         language="zh",
     )
@@ -119,7 +119,7 @@ def test_enrichment_generates_blocks_and_validated_sources():
     assert "Simplified Chinese (language tag `zh`)" in requests[1]["user"]
     assert requests[2]["user"].startswith(requests[1]["user"])
     assert "https://docs.example.com/project" in requests[1]["user"]
-    assert "missing required blocks: background" in requests[2]["user"]
+    assert "missing required blocks: summary" in requests[2]["user"]
 
 
 def test_enrichment_repairs_ambiguous_request_citation_and_deduplicates_results():
@@ -136,7 +136,7 @@ def test_enrichment_repairs_ambiguous_request_citation_and_deduplicates_results(
     def artifact(refs):
         return json.dumps({"title": "Release", "blocks": [
             {"id": "summary", "title": "News", "content": "Release"},
-            {"id": "background", "title": "History", "content": "Context", "source_refs": refs},
+            {"id": "background", "title": "History", "content": "Changed from the previous version.", "source_refs": refs},
         ]})
 
     complete = AsyncMock(side_effect=[
@@ -157,17 +157,16 @@ def test_enrichment_repairs_ambiguous_request_citation_and_deduplicates_results(
 @pytest.mark.parametrize("empty", [False, True])
 def test_two_tool_blocks_need_only_one_generation_per_language(empty):
     plan = {"tool_requests": [
-        {"block_id": block, "tool": "web_search", "arguments": {"query": block}, "purpose": block}
-        for block in ("background", "impact")
+        {"block_id": "background", "tool": "web_search", "arguments": {"query": query}, "purpose": query}
+        for query in ("first", "second")
     ]}
     entry = {"title": "Evidence", "url": "https://example.com/context", "text": "External context"}
     tools = SimpleNamespace(names=FakeTools.names, validate_arguments=FakeTools.validate_arguments, execute=AsyncMock(side_effect=[
         ToolResult("tool-1", "background", "web_search", [] if empty else [entry]),
-        ToolResult("tool-2", "impact", "web_search", [] if empty else [entry]),
+        ToolResult("tool-2", "background", "web_search", [] if empty else [entry]),
     ]))
     artifact = json.dumps({"title": "Release", "blocks": [
-        {"id": "impact", "title": "Impact", "content": "Effect", "source_refs": [] if empty else ["tool-2-1"]},
-        {"id": "background", "title": "History", "content": "Context", "source_refs": [] if empty else ["tool-1-1"]},
+        {"id": "background", "title": "History", "content": "Changed from the previous version.", "source_refs": [] if empty else ["tool-1-1", "tool-2-1"]},
         {"id": "summary", "title": "News", "content": "Release"},
     ]})
     complete = AsyncMock(side_effect=[json.dumps(plan), artifact, artifact])
@@ -191,10 +190,10 @@ def test_two_tool_blocks_need_only_one_generation_per_language(empty):
             assert "No tool results are available" in user
         else:
             assert "for block `background` only\n- `tool-1-1`" in user
-            assert "for block `impact` only\n- `tool-2-1`" in user
+            assert "for block `background` only\n- `tool-2-1`" in user
     for language in ("zh", "en"):
         result = item.processing.artifacts[language]
-        assert [block.id for block in result.blocks] == ["summary", "background", "impact"]
+        assert [block.id for block in result.blocks] == ["summary", "background"]
         assert [s.id for s in result.sources] == ([] if empty else ["tool-1-1", "tool-2-1"])
 
 
@@ -206,7 +205,7 @@ def test_combined_generation_rejects_misassigned_citations_after_one_repair(inva
     }]}
     bad = json.dumps({"title": "Release", "blocks": [
         {"id": "summary", "title": "News", "content": "Release", "source_refs": [invalid]},
-        {"id": "background", "title": "Background", "content": "Context"},
+        {"id": "background", "title": "Background", "content": "Changed from the previous version."},
     ]})
     complete = AsyncMock(side_effect=[json.dumps(plan), bad, bad])
     item = make_item()
@@ -365,7 +364,7 @@ def test_enrichment_repairs_malformed_tool_plan_once():
         {"tool_requests": []},
         {"title": "Technical release", "blocks": [
             {"id": "summary", "title": "Summary", "content": "A complete summary."},
-            {"id": "background", "title": "Background", "content": "Context for the release."},
+            {"id": "background", "title": "Background", "content": "Changed from the previous version."},
         ]},
     )
     assert len(requests) == 3
@@ -376,25 +375,22 @@ def test_enrichment_repairs_malformed_tool_plan_once():
 @pytest.mark.parametrize("change,error", [
     ({"title": " ", "content": ""}, "cannot be empty"),
     ({"id": "section"}, "unknown blocks: section"),
-    ({"id": "solution"}, "duplicate block: solution"),
+    ({"id": "background"}, "duplicate block: background"),
 ], ids=["empty-block", "schema-type-as-id", "duplicate-id"])
 def test_enrichment_repairs_invalid_blog_block_once(change, error):
-    background = {"id": "background", "type": "section", "title": "Background", "content": "Constraints."}
-    others = [
-        {"id": "solution", "title": "Solution", "content": "Implementation."},
-        {"id": "takeaway", "title": "Takeaway", "content": "Limited applicability."},
-    ]
+    summary = {"id": "summary", "type": "section", "title": "News", "content": "Constraints."}
+    others = [{"id": "background", "title": "Background", "content": "Unlike the previous version."}]
     artifact, requests = run_enrichment(
-        {"title": "A technical story", "blocks": [{**background, **change}, *others]},
-        {"title": "A technical story", "blocks": [background, *others]},
+        {"title": "A technical story", "blocks": [{**summary, **change}, *others]},
+        {"title": "A technical story", "blocks": [summary, *others]},
         profile="tech-blog",
     )
     assert len(requests) == 2
     assert requests[1]["temperature"] == 0
     assert "corrected JSON object" in requests[1]["user"]
     assert error in requests[1]["user"]
-    assert [block.id for block in artifact.blocks] == ["background", "solution", "takeaway"]
-    assert all(not block.primary for block in artifact.blocks)
+    assert [block.id for block in artifact.blocks] == ["summary", "background"]
+    assert [block.primary for block in artifact.blocks] == [True, False]
 
 
 def test_failed_reenrichment_removes_stale_target_artifact():

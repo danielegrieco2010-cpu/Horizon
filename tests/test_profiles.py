@@ -21,18 +21,9 @@ def test_loads_builtin_profiles():
         assert profile.analysis_prompt
         assert profile.enrichment_prompt
 
-    tech_impact = next(
-        block
-        for block in registry.get("tech-news").definition.enrichment.blocks
-        if block.id == "impact"
-    )
-    finance_impact = next(
-        block
-        for block in registry.get("finance-news").definition.enrichment.blocks
-        if block.id == "impact"
-    )
-    assert tech_impact.optional is True
-    assert finance_impact.optional is True
+    for profile_id in ("tech-news", "tech-blog", "finance-news"):
+        blocks = registry.get(profile_id).definition.enrichment.blocks
+        assert [(block.id, block.optional) for block in blocks] == [("summary", False), ("background", True)]
 
 
 def test_from_config_resolves_workspace_profiles_without_mutating_config(tmp_path):

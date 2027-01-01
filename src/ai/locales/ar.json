@@ -7,6 +7,8 @@
     "background": "الخلفية",
     "discussion": "النقاش",
     "references": "المراجع",
+    "repo_of_day": "مستودع اليوم",
+    "stars": "⭐ {total} نجمة",
     "tags": "الوسوم",
     "tag_separator": "، ",
     "block_title": "**{title}:**",

@@ -234,7 +234,7 @@ class DailySummarizer:
 
     def render_view(
         self, view: DailySummaryView, date: str, total_fetched: int, *, overview: bool = False,
-        style_line: Callable[[str, str], str] | None = None,
+        style_line: Callable[[str, str], str] | None = None, repo: ContentItem | None = None,
     ) -> str:
         """Render the same grouped index with article links or local digest anchors."""
         language = view.language
@@ -272,7 +272,28 @@ class DailySummarizer:
         digest = header + "\n\n".join(sections)
         if not overview:
             digest += "\n\n---\n\n" + "".join(body)
+            # Only below news: an edition with the box alone is never published.
+            if box := self._repo_box(repo, labels, language):
+                digest += (style_line("repo-day", box) if style_line else box) + "\n"
         return normalize_language(digest, language)
+
+    @staticmethod
+    def _repo_box(repo: Optional[ContentItem], labels: dict, language: str) -> str:
+        """Name, one sentence, stars and link; no date, since trending is not a release."""
+        description = (repo.metadata.get("repo_card") or {}).get(language) if repo else None
+        if not description:
+            return ""
+        name = _markdown_text(repo.title, language)
+        url = _safe_url(repo.url)
+        lines = [
+            f'<a id="repo-of-day"></a>**{labels["repo_of_day"]}** · ' + (f"[{name}]({url})" if url else name),
+            _markdown_text(description, language),
+        ]
+        if stars := str(repo.metadata.get("stars_total") or ""):
+            if language == "it":
+                stars = stars.replace(",", ".")
+            lines.append(labels["stars"].format(total=_escape_markdown(stars)))
+        return "  \n".join(lines)
 
     def generate_webhook_item(
         self,

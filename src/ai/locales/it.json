@@ -7,6 +7,8 @@
     "background": "Contesto",
     "discussion": "Discussione",
     "references": "Riferimenti",
+    "repo_of_day": "Repo del giorno",
+    "stars": "⭐ {total} stelle",
     "tags": "Etichette",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",

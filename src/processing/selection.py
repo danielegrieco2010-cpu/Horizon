@@ -25,6 +25,7 @@ class FilteringPipelineResult:
     topic_dedup_count: int
     balanced_digest: BalancedDigestResult
     eligible_count: int | None = None
+    repo: ContentItem | None = None  # the trending repository for the box, outside the news
 
     @property
     def items(self) -> list[ContentItem]:
@@ -69,7 +70,13 @@ class DigestSelector:
         apply_balance: bool = True,
         log: bool = True,
     ) -> FilteringPipelineResult:
-        candidates = self._eligible_items(items, threshold)
+        eligible = self._eligible_items(items, threshold)
+        candidates = [item for item in eligible if not deduplication.is_trending(item)]
+        repo = max(
+            (item for item in eligible if deduplication.is_trending(item)),
+            key=lambda item: (filtering.score_of(item), item.metadata.get("stars_period") or 0),
+            default=None,
+        )
         threshold_count = len(candidates)
         if log:
             self.console.print(
@@ -104,6 +111,7 @@ class DigestSelector:
             topic_dedup_count=dedup_count,
             eligible_count=len(candidates) if expand_discussions else None,
             balanced_digest=balanced,
+            repo=repo,
         )
 
     def passes_profile_filter(self, item: ContentItem, threshold: float | None = None) -> bool:

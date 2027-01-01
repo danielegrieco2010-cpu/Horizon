@@ -140,9 +140,12 @@ class HorizonOrchestrator:
                     f"Enrichment failed for all {len(selected.items)} selected items: "
                     + ", ".join(enrichment.failed_ids)
                 )
+            if selected.repo and enrichment.succeeded_count:
+                await self.enrich_repo(selected.repo)
 
             published = await self.publisher.publish(
                 selected.items,
+                repo=selected.repo,
                 total_fetched=report.total_fetched,
                 missing=report.unreached,
                 date=started_at.date().isoformat(),
@@ -272,15 +275,7 @@ class HorizonOrchestrator:
         self.console.print(
             f"{self.icons['enrich']} Enriching with background knowledge..."
         )
-        ai_client = self.ai_client
-        enricher = ContentEnricher(
-            ai_client,
-            self.profiles,
-            self.config.ai.languages,
-            console=self.console,
-            tools=ToolRegistry(self.storage.summaries_dir),
-            concurrency=self.config.ai.enrichment_concurrency,
-        )
+        enricher = self._enricher()
         result = await enricher.enrich_batch(items)
         self.console.print(
             f"   Enriched {result.succeeded_count}/{len(items)} items"
@@ -293,6 +288,20 @@ class HorizonOrchestrator:
             )
         self.console.print("")
         return result
+
+    def _enricher(self) -> ContentEnricher:
+        return ContentEnricher(
+            self.ai_client,
+            self.profiles,
+            self.config.ai.languages,
+            console=self.console,
+            tools=ToolRegistry(self.storage.summaries_dir),
+            concurrency=self.config.ai.enrichment_concurrency,
+        )
+
+    async def enrich_repo(self, item: ContentItem) -> None:
+        """One sentence for the "repository of the day" box."""
+        await self._enricher().describe_repo(item)
 
     async def analyze_items(self, items: List[ContentItem]) -> List[ContentItem]:
         """Analyze content items with AI.

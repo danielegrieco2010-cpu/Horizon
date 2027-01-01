@@ -6,6 +6,8 @@
     "background": "背景",
     "discussion": "社区讨论",
     "references": "参考链接",
+    "repo_of_day": "今日仓库",
+    "stars": "⭐ {total} 星标",
     "tags": "标签",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",

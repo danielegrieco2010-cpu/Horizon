@@ -6,6 +6,8 @@
     "background": "ਪਿਛੋਕੜ",
     "discussion": "ਚਰਚਾ",
     "references": "ਹਵਾਲੇ",
+    "repo_of_day": "ਅੱਜ ਦਾ ਰਿਪੋ",
+    "stars": "⭐ {total} ਸਿਤਾਰੇ",
     "tags": "ਟੈਗ",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",

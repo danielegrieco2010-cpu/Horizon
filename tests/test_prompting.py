@@ -36,7 +36,7 @@ def test_tool_planning_excludes_profile_writing_policy():
     assert all(f"`{configured.id}`" in artifact for configured in blocks)
     assert "only in its assigned block" in artifact
     assert all(configured.id in planning for configured in blocks)
-    assert "Block `background` is required" in planning
+    assert "Block `background` is optional" in planning
     assert "history_search" in planning
     assert "at most 3 short results" in planning
     assert "Request at most one history search per item" in planning

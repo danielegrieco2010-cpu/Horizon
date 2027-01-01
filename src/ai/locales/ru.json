@@ -7,6 +7,8 @@
     "background": "Контекст",
     "discussion": "Обсуждение",
     "references": "Ссылки",
+    "repo_of_day": "Репозиторий дня",
+    "stars": "⭐ {total} звёзд",
     "tags": "Теги",
     "tag_separator": ", ",
     "block_title": "**「{title}」**",
