@@ -1,0 +1,24 @@
+theme: jekyll-theme-cayman
+title: Horizon Daily
+description: Le notizie di tecnologia e ricerca scelte e riassunte ogni giorno dall'IA
+lang: it
+baseurl: "/Horizon" # the subpath of your site, e.g. /blog
+url: "https://danielegrieco2010-cpu.github.io" # the base hostname & protocol for your site
+
+# Build settings
+markdown: kramdown
+future: true # Allow future posts to be published
+plugins:
+  - jekyll-feed
+feed:
+  path: feed.xml
+exclude:
+  - ".github"
+  - "node_modules"
+
+defaults:
+  - scope:
+      path: ""
+      type: "posts"
+    values:
+      layout: "default"
