@@ -11,7 +11,7 @@
     if (document.hidden) {
       hiddenAt = Date.now();
     } else if (hiddenAt && Date.now() - hiddenAt > 600000 && navigator.onLine &&
-               document.querySelector('.lang-section')) {
+               document.getElementById('home')) {
       location.reload();
     }
   });

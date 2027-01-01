@@ -1,25 +1,8 @@
 ---
 layout: default
-title: Home
+title: Horizon
 ---
 
-# Horizon
+<div id="home"><noscript><ul>{% for post in site.posts limit:20 %}<li><a href="{{ post.url | relative_url }}">{{ post.title }} {{ post.edition }}</a></li>{% endfor %}</ul></noscript></div>
 
-{% comment %}
-  One section per language that has published posts, in the order of
-  _data/languages.yml. Adding a language there adds its section text; a
-  language with posts but no entry there is listed after them, by its code.
-{% endcomment %}
-{% assign groups = site.posts | group_by: "lang" %}
-{% assign posted = site.posts | map: "lang" | compact | uniq %}
-{% assign known = site.data.languages | map: "code" %}
-{% for lang in site.data.languages %}
-{% unless posted contains lang.code or posted.size == 0 and forloop.first %}{% continue %}{% endunless %}
-{% assign group = groups | where: "name", lang.code | first %}
-{% include home-section.html code=lang.code meta=lang posts=group.items %}
-{% endfor %}
-{% for group in groups %}
-{% unless group.name == empty or known contains group.name %}
-{% include home-section.html code=group.name posts=group.items %}
-{% endunless %}
-{% endfor %}
+<script type="application/json" id="editions">[{% for post in site.posts limit:120 %}{% assign quote = post.content | split: '</blockquote>' | first | strip_html | strip %}{"day":{{ post.date | date: "%F" | jsonify }},"hour":{{ post.date | date: "%H" | jsonify }},"lang":{{ post.lang | jsonify }},"url":{{ post.url | relative_url | jsonify }},"news":{{ post.content | split: '<h3' | size | minus: 1 }},"quote":{{ quote | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}]</script>
