@@ -113,7 +113,7 @@
   }
 
   // ---------------------------------------------------------------- home
-  var root, posts, ink = null, drawn = '', chosen = ''; // chosen: "day hour" of a tapped button
+  var root, posts, ink = null, drawn = '';
 
   // let the text reach the screen before the drawing is prepared
   function afterPaint(work) { requestAnimationFrame(function () { setTimeout(work, 0); }); }
@@ -139,8 +139,7 @@
     var newest = order[0], hours = newest ? Object.keys(days[newest]).sort() : [];
     // an edition without a button opens the home only when it is all there is
     var buttoned = hours.filter(function (h) { return SLOTS.indexOf(h) >= 0; });
-    var first = (buttoned.length ? buttoned : hours).pop();
-    var hour = hours.filter(function (h) { return newest + ' ' + h === chosen; })[0] || first;
+    var hour = (buttoned.length ? buttoned : hours).pop();
     var latest = newest && days[newest][hour];
     var signature = [lang, today, past, latest && latest.url, root.clientWidth].join(' ');
     if (signature === drawn) { // same story: only the buttons may have changed, with the hour
@@ -160,7 +159,7 @@
     window.scrollTo(0, 0);
   }
 
-  // Today's editions: a black shape each; the words tell which is out and which is on screen.
+  // Today's editions: a black shape each, opening all its stories once it is out.
   function showEditions(line, t, now, todays, shown) {
     var built = root.dataset.editions === '1' ? ['08'] : SLOTS; // the EDIZIONI setting
     var list = SLOTS.filter(function (slot) { return todays[slot] || built.indexOf(slot) >= 0; }).map(function (slot) {
@@ -177,7 +176,7 @@
     var focused = line.contains(document.activeElement) && document.activeElement.dataset.slot;
     line.textContent = '';
     list.forEach(function (item) {
-      var button = el('button', { type: 'button', 'data-slot': item.slot });
+      var button = item.post ? el('a', { href: item.post.url, 'data-slot': item.slot }) : el('button', { type: 'button', 'data-slot': item.slot });
       var shape = el('span', { class: 'shape' }), words = el('span', {});
       shape.appendChild(el('img', { src: 'assets/edizioni/' + SHAPE[item.slot] + '.webp', alt: '', width: 112, height: 112 }));
       words.appendChild(el('b', {}, CLOCK[item.slot]));
@@ -185,16 +184,8 @@
       words.appendChild(el('small', {}, item.said));
       button.appendChild(shape);
       button.appendChild(words);
-      if (item.post) {
-        button.setAttribute('aria-pressed', item.open);
-        button.onclick = function () {
-          chosen = now.day + ' ' + item.slot;
-          renderHome();
-          root.querySelector('[data-slot="' + item.slot + '"]').focus();
-        };
-      } else {
-        button.disabled = true;
-      }
+      if (!item.post) button.disabled = true;
+      else if (item.open) button.setAttribute('aria-current', 'true'); // the one whose story is on the home page
       line.appendChild(button);
     });
     if (focused) line.querySelector('[data-slot="' + focused + '"]').focus();
@@ -240,8 +231,8 @@
     function plain(html) { return text.parseFromString(html, 'text/html').body.textContent; }
 
     function pick(rank) {
-      // the first story is at the top of the page already: no anchor, so its drop of ink stays in sight
-      var item = items[rank], link = el('a', { href: latest.url + (rank && item.id ? '#' + item.id : '') });
+      // the title opens that story alone
+      var item = items[rank], link = el('a', { href: latest.url + (item.id ? '#solo-' + item.id : '') });
       title.textContent = '';
       title.appendChild(keep(link, plain(item.title)));
       why.textContent = rank ? t.other(rank + 1, n, when) : t.lead(n, when);
@@ -393,8 +384,11 @@
     var headings = Array.prototype.slice.call(main.querySelectorAll(':scope > h3'));
     if (headings.length) { // an edition without news stays as it was written
       var stories = byImportance(headings.map(function (h3) { return readStory(main, h3); }));
+      // opened from the home title: that story alone, nothing under it
+      var solo = stories.filter(function (story) { return '#solo-' + story.id === location.hash; });
+      if (solo.length) stories = solo;
       var boxes = stories.map(function (story, rank) { return buildStory(story, rank, stories.length, t, data.day); });
-      var repo = main.querySelector(':scope > .repo-day-line');
+      var repo = !solo.length && main.querySelector(':scope > .repo-day-line');
       main.textContent = '';
       boxes.forEach(function (box) { main.appendChild(box); });
       if (repo) main.appendChild(repo);
@@ -410,7 +404,7 @@
       }
     }
 
-    if (data.missing) main.appendChild(el('p', { class: 'only' }, t.missing + data.missing));
+    if (data.missing && location.hash.indexOf('#solo-') !== 0) main.appendChild(el('p', { class: 'only' }, t.missing + data.missing));
     var wanted = savedLang();
     if (wanted !== lang && !document.querySelector('link[rel="alternate"][hreflang="' + wanted + '"]')) {
       main.appendChild(el('p', { class: 'only', role: 'status' }, TEXT[wanted].only));
